@@ -47,7 +47,46 @@ static void saveWav(const std::vector<short>& pcm){
     U header[]={0x46464952,36+bytes,0x45564157,0x20746d66,16,0x20001,48000,192000,0x100004,0x61746164,bytes};
     fwrite(header,1,sizeof header,f);fwrite(pcm.data(),2,pcm.size(),f);fclose(f);
 }
+static void testTree(){
+    for(int k=0;k<scenes;k++){
+        auto v=preset(k);
+        for(float x:v)assert(x>=0&&x<=1);
+        for(int b=0;b<branches;b++){
+            assert(path(v,b,0)==0);
+            for(int stage=1;stage<=stages;stage++){
+                assert(std::abs(path(v,b,stage/8.f)-pitch(v[node(stage,b)]))<.001);
+                for(int root=0;root<12;root++)for(bool minor:{false,true}){
+                    int n=voiceChord(v,stage,b,root,minor);
+                    int pc=(n-root+36)%12;
+                    assert(n>=-24&&n<=36&&(pc==0||pc==7||pc==(minor?3:4)));
+                }
+            }
+        }
+    }
+    auto v=preset(0);
+    Synth synth;Display display;
+    synth.reset(48000);
+    float l[256],r[256];
+    auto run=[&]{synth.render(l,r,256,v,display);};
+    synth.start(48,1,0,0);run();
+    float start=display.position;
+    synth.start(55,1,1,0);run();
+    assert(display.root==55&&display.active==1&&display.position>start);
+    synth.stop(55,1,0);run();assert(display.root==48);
+    v[Clock]=1;v[Growth]=.75f;v[Pedal]=1;
+    for(int i=0;i<80;i++)run();
+    assert(fabs(display.position-.75f)<.0001);
+    synth.stop(48,0,0);
+    for(int i=0;i<600;i++)run();
+    assert(display.active==1);
+    v[Pedal]=0;
+    for(int i=0;i<650;i++)run();
+    assert(display.active==0);
+    assert(advance(1.25f,1,0)==.75f&&advance(1.5f,0,0)==1);
+    puts("PASS: stages, chord picker, legato return, wheel, sustain and release");
+}
 int main(){
+    testTree();
     auto dll=LoadLibraryW(L"dist\\OpenHarmonic.vst3");assert(dll);
     assert(((bool(*)())GetProcAddress(dll,"InitDll"))());
     auto f=((Steinberg_IPluginFactory2*(*)())GetProcAddress(dll,"GetPluginFactory"))();
