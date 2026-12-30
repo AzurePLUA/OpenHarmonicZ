@@ -20,7 +20,7 @@ static std::wstring chord(const Values& p,int stage,int root,bool detail=false){
     for(int i=0;i<12;i++)for(int third:{3,4}){
         int a=pc(i+third),b=pc(i+7);
         if(mask==((1<<i)|(1<<a)|(1<<b))){
-            if(detail)return std::wstring(notes[i])+L"   ·   "+notes[b]+L"   ·   "+notes[a];
+            if(detail)return std::wstring(notes[i])+L"   �   "+notes[b]+L"   �   "+notes[a];
             return std::wstring(notes[i])+(third==3?L"m":L"");
         }
     }
@@ -178,8 +178,8 @@ struct Editor {
         c.fill(26,533,1008,2,line);c.fill(26,533,1008*t,2,accent);
         c.dot(26+1008*t,534,4,accent);
         c.text(L"CC1   /   GROWTH",82,553,10,mint,true);
-        c.text(follow?L"Follow playhead    ·    Switch to Full tree to edit":L"Drag a dot to retune   ·   Shift-drag to split   ·   Right-click to reset",530,553,12,muted);
-        swprintf_s(buf,L"%d / 9     ·     %d active",stage+1,p->display.active.load());
+        c.text(follow?L"Follow playhead    �    Switch to Full tree to edit":L"Drag a dot to retune   �   Shift-drag to split   �   Right-click to reset",530,553,12,muted);
+        swprintf_s(buf,L"%d / 9     �     %d active",stage+1,p->display.active.load());
         c.text(buf,964,553,12,muted);
         c.fill(0,573,W,123,0xff171827);
         for(int i=0;i<11;i++){
@@ -213,6 +213,24 @@ struct Editor {
             }
         }
         return -1;
+    }
+    void chooseChord(int stage){
+        HMENU m=CreatePopupMenu();
+        auto v=p->snapshot();
+        int root=p->display.root.load();if(root<0)root=48;
+        for(int i=0;i<24;i++){
+            std::wstring label=std::wstring(notes[pc(root+i)])+(i>=12?L" minor":L" major");
+            AppendMenuW(m,MF_STRING|(i==12?MF_MENUBARBREAK:0),i+1,label.c_str());
+        }
+        POINT pt;GetCursorPos(&pt);
+        int k=TrackPopupMenu(m,TPM_RETURNCMD|TPM_NONOTIFY,pt.x,pt.y,0,win,nullptr)-1;
+        DestroyMenu(m);
+        if(k<0)return;
+        for(int b=0;b<branches;b++){
+            int i=node(stage,b);
+            float dest=normPitch(voiceChord(v,stage,b,k%12,k>=12));
+            if(dest!=v[i])p->change(i,dest);
+        }
     }
     void menu(int id){
         HMENU m=CreatePopupMenu();
@@ -249,6 +267,11 @@ struct Editor {
             else if(x>=739&&x<=834)p->change(Playing,1-p->params[Playing]);
             else if(x>=844&&x<=933)menu(Clock);
             else if(x>=943&&x<=1035)follow=!follow;
+            return;
+        }
+        if(y>=132&&y<=157){
+            int s=int((x-offset)/scale+.5f);
+            if(s>0&&s<=8&&std::abs(x-offset-s*scale)<44)chooseChord(s);
             return;
         }
         if(x>=887&&x<=1035&&y>=85&&y<=117){SetCapture(win);p->display.preview=true;return;}

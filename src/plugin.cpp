@@ -121,7 +121,14 @@ static Steinberg_Vst_IAudioProcessorVtbl audioTable{
         if(setup->symbolicSampleSize||!(setup->sampleRate>=8000&&setup->sampleRate<=768000)) return no;
         self(port)->rate=float(setup->sampleRate);return ok;
     },
-    [](void*,Byte){return ok;},process,
+    [](void* port,Byte on){
+        if(!on){
+            auto p=self(port);
+            p->engine.silence();
+            p->display.position=-1;p->display.root=-1;p->display.active=0;p->display.peak=0;
+        }
+        return ok;
+    },process,
     [](void* port){return U(self(port)->rate*18);}
 };
 static Result parameterInfo(void*,int i,Info* info){
@@ -207,4 +214,3 @@ extern "C" __declspec(dllexport) bool ExitDll(){return true;}
 extern "C" __declspec(dllexport) Steinberg_IPluginFactory2* GetPluginFactory(){
     ++oh::factoryRefs;return &oh::factory;
 }
-

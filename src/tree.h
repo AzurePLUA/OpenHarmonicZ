@@ -40,6 +40,25 @@ inline void format(int id,float v,wchar_t* out,size_t n=128) {
     else swprintf_s(out,n,L"%d%%",int(100*v+.5f));
 }
 
+inline int voiceChord(const Values& p,int s,int b,int root,bool minor) {
+    int v=0;
+    constexpr int anchors[]={-12,-7,-3,0,3,7,10,13,16,19,22,26};
+    int third=minor?3:4;
+    int goal=anchors[b];
+    if(b==0) v=root-12-(root>6?12:0);
+    else {
+        int best=1000;
+        for(int x=-12;x<=30;x++){
+            int rel=(x-root+36)%12;
+            if(rel!=0&&rel!=third&&rel!=7) continue;
+            int cost=3*std::abs(x-goal);
+            if(s>1) cost+=2*std::abs(x-pitch(p[node(s-1,b)]));
+            if(cost<best){v=x;best=cost;}
+        }
+    }
+    return v;
+}
+
 // Shared pitches are coincident paths. Each column gives every oscillator
 // an independent destination, so voices may reunite and split again.
 inline Values preset(int k) {
@@ -70,21 +89,8 @@ inline Values preset(int k) {
             // Voice leading balances proximity to the previous note and desired register.
             constexpr int roots[][8]={{0,5,8,3,-2,5,7,0},{0,7,9,5,2,9,7,0},{0,-3,2,5,0,7,5,0}};
             constexpr bool minor[][8]={{1,1,0,0,0,1,0,1},{0,0,1,0,1,1,0,0},{1,0,1,0,1,1,0,1}};
-            constexpr int anchors[]={-12,-7,-3,0,3,7,10,13,16,19,22,26};
-            int row=k==4?2:k, root=roots[row][s-1];
-            int third=minor[row][s-1]?3:4;
-            int goal=anchors[b];
-            if(b==0) v=root-12-(root>6?12:0);
-            else {
-                int best=1000;
-                for(int x=-12;x<=30;x++){
-                    int rel=(x-root+36)%12;
-                    if(rel!=0&&rel!=third&&rel!=7) continue;
-                    int cost=3*std::abs(x-goal);
-                    if(s>1) cost+=2*std::abs(x-pitch(p[node(s-1,b)]));
-                    if(cost<best){v=x;best=cost;}
-                }
-            }
+            int row=k==4?2:k;
+            v=voiceChord(p,s,b,roots[row][s-1],minor[row][s-1]);
         }
         if(k==2) { if(pc==3||pc==4) v-=pc-2; if(b>=8 && s>=4) v+=12; }
         if(k==3) { v=-v; if(pc==4) v++; if(s==5) v=0; }
@@ -112,4 +118,3 @@ struct Display {
     std::atomic<bool> preview{false};
 };
 } // namespace oh
-

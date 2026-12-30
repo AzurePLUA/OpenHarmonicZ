@@ -57,7 +57,7 @@ class Synth {
     Values p{};
     float sine(float x) const {
         float a=x*4096;
-        int i=int(a);
+        int i=std::min(4095,int(a));
         return table[i]+(table[i+1]-table[i])*(a-i);
     }
     static float saw(float x,float dt) {
@@ -72,7 +72,14 @@ public:
     float tempo=120;
     Synth(){for(int i=0;i<=4096;i++) table[i]=std::sin(2*pi*i/4096);}
     void reset(float sr) {
-        rate=sr; hall.reset(sr); lpL=lpR=phase=0; first=true; preview=false;
+        rate=sr; hall.reset(sr); silence();
+    }
+    void silence(){
+        lpL=lpR=phase=0; first=true; preview=false;
+        for(auto& line:hall.delay){
+            std::fill(line.samples.begin(),line.samples.end(),0.f);
+            line.tone=0;
+        }
         for(auto& v:notes) v=Note{};
         for(auto& h:held) h={};
         lead=0;
@@ -91,6 +98,10 @@ public:
         for(auto& v:notes) {
             if(!v.order){take=&v;break;}
             if(v.tail!=take->tail?v.tail:v.order<take->order) take=&v;
+        }
+        if(lead && lead==take->order){
+            lead=0;
+            for(auto& h:held)h={};
         }
         auto& v=*take; v=Note{};
         v.order=++serial; v.down=true; v.key=key; v.id=id; v.channel=channel;
