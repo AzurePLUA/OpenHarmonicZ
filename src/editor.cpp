@@ -3,6 +3,7 @@
 #include <gdiplus.h>
 #include <string>
 #include <array>
+#include <memory>
 using namespace Gdiplus;
 namespace oh {
 constexpr int W=1060,H=696;
@@ -20,7 +21,7 @@ static std::wstring chord(const Values& p,int stage,int root,bool detail=false){
     for(int i=0;i<12;i++)for(int third:{3,4}){
         int a=pc(i+third),b=pc(i+7);
         if(mask==((1<<i)|(1<<a)|(1<<b))){
-            if(detail)return std::wstring(notes[i])+L"   �   "+notes[b]+L"   �   "+notes[a];
+            if(detail)return std::wstring(notes[i])+L"   ·   "+notes[b]+L"   ·   "+notes[a];
             return std::wstring(notes[i])+(third==3?L"m":L"");
         }
     }
@@ -31,6 +32,11 @@ static std::wstring chord(const Values& p,int stage,int root,bool detail=false){
 }
 struct Canvas{
     Graphics& g;
+    FontFamily family{L"Segoe UI"};
+    StringFormat fmt;
+    explicit Canvas(Graphics& graphics):g(graphics){
+        fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);
+    }
     void fill(float x,float y,float w,float h,DWORD c){
         SolidBrush b(c);g.FillRectangle(&b,x,y,w,h);
     }
@@ -41,8 +47,7 @@ struct Canvas{
         Pen pen(c,width);g.DrawLine(&pen,x,y,x2,y2);
     }
     void text(const wchar_t* s,float x,float y,float size,DWORD c=white,bool bold=false){
-        Font font(L"Segoe UI",size,bold?FontStyleBold:FontStyleRegular,UnitPixel);
-        StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);
+        Font font(&family,size,bold?FontStyleBold:FontStyleRegular,UnitPixel);
         SolidBrush b(c);g.DrawString(s,-1,&font,PointF(x,y),&fmt,&b);
     }
     void haze(float x,float y,float r,DWORD c){
@@ -59,6 +64,67 @@ struct Canvas{
         text(s,x+w/2,y+15,13,on?mint:white,true);
     }
 };
+
+// Keep one opaque frame per attached view. Moving a host window often exposes
+// the same pixels many times between animation ticks.
+struct Frame {
+    HDC dc=CreateCompatibleDC(nullptr);
+    HBITMAP dib=nullptr;
+    HGDIOBJ old=nullptr;
+    void* bits=nullptr;
+    std::vector<DWORD> backdrop;
+    DWORD tint=0;
+    Frame(){
+        BITMAPINFO info{};
+        auto& h=info.bmiHeader;
+        h.biSize=sizeof h;h.biWidth=W;h.biHeight=-H;h.biPlanes=1;h.biBitCount=32;
+        if(dc)dib=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+        if(dib)old=SelectObject(dc,dib);
+    }
+    ~Frame(){
+        if(old)SelectObject(dc,old);
+        if(dib)DeleteObject(dib);
+        if(dc)DeleteDC(dc);
+    }
+    void background(DWORD accent){
+        // The two soft lights have no fine detail. Rasterize them at 1/8
+        // resolution only when the chord color changes.
+        if(tint!=accent){
+            constexpr int height=573;
+            backdrop.resize(W*height);
+            Bitmap lights((W+7)/8,(height+7)/8,PixelFormat32bppPARGB);
+            {
+                Graphics g(&lights);
+                g.Clear(Color(0xff12121f));
+                g.ScaleTransform(.125f,.125f);
+                Canvas c(g);
+                c.haze(418,308,448,alpha(accent,35));
+                c.haze(835,373,410,0x1aab62eb);
+            }
+            Bitmap full(W,height,W*4,PixelFormat32bppPARGB,(BYTE*)backdrop.data());
+            Graphics g(&full);
+            g.Clear(Color(0xff12121f));
+            g.DrawImage(&lights,0,0,int(lights.GetWidth()*8),int(lights.GetHeight()*8));
+            Canvas c(g);
+            for(int i=0;i<85;i++)c.dot(float(25+(i*193)%1000),float(142+(i*179)%302),i%4?.6f:1.f,0x33bfc4e8);
+            tint=accent;
+        }
+        memcpy(bits,backdrop.data(),backdrop.size()*sizeof(DWORD));
+    }
+};
+
+struct Scene {
+    Values values;
+    int root,active,meter,tempo10,hover,drag;
+    float position;
+    bool preview,follow;
+    bool operator==(const Scene& b)const{
+        return position==b.position&&root==b.root&&active==b.active&&meter==b.meter&&
+            tempo10==b.tempo10&&hover==b.hover&&drag==b.drag&&preview==b.preview&&
+            follow==b.follow&&values==b.values;
+    }
+};
+static constexpr wchar_t windowClass[]=L"OpenHarmonicTreeV1";
 struct Editor {
     View api;
     std::atomic<U> refs{1};
@@ -68,29 +134,57 @@ struct Editor {
     bool follow=false;
     int drag=-1,startY=0,hover=-1;
     float origin=0,offset=46,scale=121;
-    int active=-1;
+    std::unique_ptr<Frame> frame;
+    Scene shown{};
+    bool valid=false,dirty=false;
     Editor(Plugin* owner);
     ~Editor(){detach();if(token)GdiplusShutdown(token);p->drop();}
     void detach(){
-        if(win) DestroyWindow(win);
-        win=nullptr;
+        if(win)DestroyWindow(win);
+        frame.reset();
+        UnregisterClass(windowClass,instance);
     }
-    void paint(HDC dc){
-        Bitmap image(W,H,PixelFormat32bppPARGB);
-        Graphics g(&image);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        Canvas c{g};
-        auto v=p->snapshot();
-        int root=p->display.root.load();if(root<0)root=48;
-        float t=p->display.position.load();bool live=t>=0;
+    Scene scene()const{
+        auto& d=p->display;
+        return {p->snapshot(),d.root.load(),d.active.load(),int(ceilf(d.peak.load()*26)),
+            int(roundf(d.tempo.load()*10)),hover,drag,d.position.load(),d.preview.load(),follow};
+    }
+    void refresh(){
+        if(!dirty&&IsWindowVisible(win)&&(!valid||!(scene()==shown))){
+            dirty=true;
+            InvalidateRect(win,nullptr,FALSE);
+        }
+    }
+    void paint(HDC dc,const RECT& rect,bool print=false){
+        // Host exposes just blit. Only input, animation or an explicit snapshot
+        // can request a new frame, even if the host clips part of the window.
+        if(!valid||dirty||print){
+            dirty=false;
+            auto next=scene();
+            if(!valid||(!(next==shown)&&(print||GetTickCount64()-lastDraw>=16))){
+                lastDraw=GetTickCount64();
+                GdiFlush();
+                render(next);
+                shown=next;valid=true;
+            }
+        }
+        BitBlt(dc,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,
+               frame->dc,rect.left,rect.top,SRCCOPY);
+    }
+    ULONGLONG lastDraw=0;
+    void render(const Scene& s){
+        const auto& v=s.values;
+        int root=s.root<0?48:s.root;
+        float t=s.position;bool live=t>=0;
         if(!live)t=v[Growth];
         int stage=std::clamp(int(t*8+.045f+v[Slide]*.455f),0,8);
         DWORD accent=colors[(pc(root)+stage*3)%branches];
-        g.Clear(Color(0xff12121f));
-        c.haze(418,308,448,alpha(accent,35));
-        c.haze(835,373,410,0x1aab62eb);
-        for(int i=0;i<85;i++) c.dot(float(25+(i*193)%1000),float(142+(i*179)%302),i%4?.6f:1.f,0x33bfc4e8);
+        frame->background(accent);
+        Bitmap image(W,H,W*4,PixelFormat32bppPARGB,(BYTE*)frame->bits);
+        Graphics g(&image);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        Canvas c(g);
         // Header
         for(int b=0;b<5;b++) {
             Pen pen(colors[b*2],2.3f);
@@ -106,11 +200,10 @@ struct Editor {
         c.text(chord(v,stage,root).c_str(),530,83,37,white,true);
         c.text(chord(v,stage,root,true).c_str(),530,115,14,muted,true);
         wchar_t buf[100];
-        swprintf_s(buf,L"%.1f BPM     /     %d beats",p->display.tempo.load(),duration(v[Length]));
+        swprintf_s(buf,L"%.1f BPM     /     %d beats",s.tempo10*.1,duration(v[Length]));
         c.text(buf,109,104,13,muted);
-        c.button(887,85,148,L"Hold to audition",p->display.preview.load());
-        float peak=p->display.peak.load();
-        for(int i=0;i<26;i++)c.fill(887.f+i*5.7f,123,4,3,i<peak*26?mint:line);
+        c.button(887,85,148,L"Hold to audition",s.preview);
+        for(int i=0;i<26;i++)c.fill(887.f+i*5.7f,123,4,3,i<s.meter?mint:line);
         scale=follow?235.f:121.f;offset=follow?380-8*t*scale:46;
         float cursor=offset+t*8*scale;
         g.SetClip(RectF(18,130,1024,328));
@@ -122,24 +215,34 @@ struct Editor {
         }
         for(int i=-24;i<=36;i+=12) c.stroke(25,ypos(float(i)),1035,ypos(float(i)),0x0dd5d9ff);
         // Draw future and elapsed pitch curves separately around the cursor.
+        const int first=std::clamp(int((8-offset)*32/scale),0,256);
+        const int last=std::clamp(int((1052-offset)*32/scale)+1,first,256);
+        const int at=std::clamp(int(t*256),first,last);
         for(int b=0;b<branches;b++){
             DWORD col=colors[b];
             PointF pts[257];
-            for(int j=0;j<=256;j++)pts[j]={offset+j*scale/32,ypos(path(v,b,j/256.f))};
-            int at=std::clamp(int(t*256),0,256);
+            // Keep the cursor split and both ends of each horizontal run.
+            int count=0,split=0;
+            for(int j=first;j<=last;j++){
+                float y=ypos(path(v,b,j/256.f));
+                if(j!=at+1&&count>=2&&pts[count-1].Y==y&&pts[count-2].Y==y)--count;
+                if(j==at)split=count;
+                pts[count++]={offset+j*scale/32,y};
+            }
             auto trace=[&](int from,int to,int a,float width){
                 if(to<=from)return;
                 Pen pen(alpha(col,a),width);pen.SetLineJoin(LineJoinRound);
                 g.DrawLines(&pen,pts+from,to-from+1);
             };
-            trace(at,256,live?88:177,1.6f);
-            trace(0,at,22,9);trace(0,at,49,4);trace(0,at,253,2.1f);
-            if(!follow)for(int s=1;s<=8;s++){
-                float x=offset+s*scale,y=ypos(float(pitch(v[node(s,b)])));
-                bool hot=hover==node(s,b)||drag==node(s,b);
+            trace(split,count-1,live?88:177,1.6f);
+            trace(0,split,22,9);trace(0,split,49,4);trace(0,split,253,2.1f);
+            if(!follow)for(int column=1;column<=8;column++){
+                int id=node(column,b);
+                float x=offset+column*scale,y=ypos(float(pitch(v[id])));
+                bool hot=hover==id||drag==id;
                 c.dot(x,y,hot?6.f:3.3f,hot?white:col);
                 if(hot){
-                    swprintf_s(buf,L"%+d",pitch(v[node(s,b)]));c.text(buf,x-18,y-12,13,white,true);
+                    swprintf_s(buf,L"%+d",pitch(v[id]));c.text(buf,x-18,y-12,13,white,true);
                 }
             }
         }
@@ -178,10 +281,15 @@ struct Editor {
         c.fill(26,533,1008,2,line);c.fill(26,533,1008*t,2,accent);
         c.dot(26+1008*t,534,4,accent);
         c.text(L"CC1   /   GROWTH",82,553,10,mint,true);
-        c.text(follow?L"Follow playhead    �    Switch to Full tree to edit":L"Drag a dot to retune   �   Shift-drag to split   �   Right-click to reset",530,553,12,muted);
-        swprintf_s(buf,L"%d / 9     �     %d active",stage+1,p->display.active.load());
+        c.text(follow?L"Follow playhead    ·    Switch to Full tree to edit":L"Drag a dot to retune   ·   Shift-drag to split   ·   Right-click to reset",530,553,12,muted);
+        swprintf_s(buf,L"%d / 9     ·     %d active",stage+1,s.active);
         c.text(buf,964,553,12,muted);
+        // The backdrop ends above the knobs, so playback can reuse this strip.
+        if(valid&&s.drag==shown.drag&&v[Blend]==shown.values[Blend]&&
+            std::equal(v.begin(),v.begin()+Clock,shown.values.begin()))return;
+        g.SetSmoothingMode(SmoothingModeNone);
         c.fill(0,573,W,123,0xff171827);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
         for(int i=0;i<11;i++){
             int id=i==10?Blend:i;
             float x=50+i*96.f,y=626;
@@ -195,7 +303,6 @@ struct Editor {
             c.stroke(x+7*cosf(theta),y+7*sinf(theta),x+14*cosf(theta),y+14*sinf(theta),white,2);
             format(id,v[id],buf,100);c.text(buf,x,665,13,drag==id?white:color,true);
         }
-        Graphics out(dc);out.DrawImage(&image,0,0,W,H);
     }
     std::array<bool,Count> group{};
     int hit(int x,int y){
@@ -255,7 +362,8 @@ struct Editor {
     void mouse(UINT msg,int x,int y){
         if(msg==WM_LBUTTONUP){finish();if(GetCapture()==win)ReleaseCapture();return;}
         if(msg==WM_MOUSEMOVE){
-            hover=hit(x,y);
+            int id=hit(x,y);
+            hover=id>=Nodes?id:-1;
             if(drag<0)return;
             float value=scrub?(x-26)/1008.f:origin+(startY-y)/(drag>=Nodes?303.f:150.f);
             for(int i=0;i<Count;i++)if(group[i])p->edit(i,value);
@@ -297,29 +405,31 @@ static LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtr(w,GWLP_USERDATA));
     if(!e)return DefWindowProc(w,msg,wp,lp);
     switch(msg){
-        case WM_PRINTCLIENT:e->paint((HDC)wp);return 0;
+        case WM_PRINTCLIENT:e->paint((HDC)wp,{0,0,W,H},true);return 0;
         case WM_ERASEBKGND:return 1;
-        case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);e->paint(dc);EndPaint(w,&ps);return 0;}
-        case WM_TIMER:InvalidateRect(w,nullptr,FALSE);return 0;
+        case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);e->paint(dc,ps.rcPaint);EndPaint(w,&ps);return 0;}
+        case WM_TIMER:e->refresh();return 0;
         case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:case WM_MOUSEMOVE:case WM_LBUTTONUP:
-            e->mouse(msg,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));InvalidateRect(w,nullptr,FALSE);return 0;
-        case WM_CAPTURECHANGED:e->finish();return 0;
-        case WM_NCDESTROY:e->finish();e->win=nullptr;SetWindowLongPtr(w,GWLP_USERDATA,0);break;
+            e->mouse(msg,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));e->refresh();return 0;
+        case WM_CAPTURECHANGED:e->finish();e->refresh();return 0;
+        case WM_NCDESTROY:
+            KillTimer(w,1);e->finish();e->win=nullptr;e->valid=e->dirty=false;e->frame.reset();
+            SetWindowLongPtr(w,GWLP_USERDATA,0);break;
     }
     return DefWindowProc(w,msg,wp,lp);
 }
-static const wchar_t* windowClass=L"OpenHarmonicTreeV1";
 static Result supported(void*,const char* type){return type&&!strcmp(type,"HWND")?ok:no;}
 static Result attach(void* ptr,void* parent,const char* type){
     Editor* e=(Editor*)ptr;
     if(!parent||supported(ptr,type)!=ok||e->win||!e->token)return no;
+    e->frame.reset(new(std::nothrow) Frame);
+    if(!e->frame||!e->frame->old)return no;
     WNDCLASS wc{};wc.lpfnWndProc=windowProc;wc.hInstance=instance;
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=windowClass;
     if(!RegisterClass(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return no;
     HWND w=CreateWindowEx(0,windowClass,L"OpenHarmonic",WS_CHILD|WS_VISIBLE|WS_CLIPSIBLINGS,
         0,0,W,H,(HWND)parent,nullptr,instance,e);
-    if(!w)return no;
-    SetTimer(w,1,33,nullptr);
+    if(!w||!SetTimer(w,1,33,nullptr)){e->detach();return no;}
     return ok;
 }
 static Result sizeOfView(void*,RectI* r){*r={0,0,W,H};return ok;}
@@ -333,7 +443,7 @@ static Steinberg_IPlugViewVtbl viewTable{
     [](void* v){return ++((Editor*)v)->refs;},
     [](void* v){auto e=(Editor*)v;U n=--e->refs;if(!n)delete e;return n;},
     supported,attach,
-    [](void* v){((Editor*)v)->detach();UnregisterClass(windowClass,instance);return ok;},
+    [](void* v){((Editor*)v)->detach();return ok;},
     [](void*,float){return no;},keyEvent,keyEvent,sizeOfView,
     [](void*,RectI*){return ok;},[](void*,Byte){return ok;},
     [](void*,Steinberg_IPlugFrame*){return ok;},[](void*){return no;},sizeOfView

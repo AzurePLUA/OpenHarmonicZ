@@ -4,6 +4,7 @@
 #include <cassert>
 #include <vector>
 #include <chrono>
+#include <psapi.h>
 using namespace oh;
 using namespace Gdiplus;
 using E=Steinberg_Vst_Event;
@@ -84,10 +85,70 @@ static void testTree(){
     assert(display.active==0);
     assert(advance(1.25f,1,0)==.75f&&advance(1.5f,0,0)==1);
     puts("PASS: stages, chord picker, legato return, wheel, sustain and release");
+    for(float rate:{44100.f,48000.f,96000.f}){
+        synth.reset(rate);
+        v=preset(0);v[Release]=0;
+        run();
+        for(int j=0;j<256;j++)assert(l[j]==0&&r[j]==0);
+        synth.start(0,1,1,0,true);synth.start(127,1,2,0,true);
+        for(int i=0;i<200;i++){
+            if(i==20)synth.stop(0,1,0);
+            if(i==100){assert(display.active==1&&display.root==127);synth.stop(127,2,0);}
+            run();
+            for(int j=0;j<256;j++)assert(std::isfinite(l[j])&&std::isfinite(r[j])&&fabs(l[j])<1&&fabs(r[j])<1);
+        }
+        assert(display.active==0);
+    }
+    puts("PASS: silence, extreme pitches and overlapping releases at 44.1/48/96 kHz");
 }
-int main(){
+// Exercise the actual child window without opening or modifying a DAW project.
+template<class Tick> static void benchmark(Steinberg_Vst_IEditController* ed,Tick tick){
+    auto parent=CreateWindowW(L"STATIC",L"Bench",WS_POPUP,0,0,1100,720,nullptr,nullptr,nullptr,nullptr);
+    assert(parent);
+    HDC dc=CreateCompatibleDC(nullptr);
+    auto bitmap=CreateBitmap(1060,696,1,32,nullptr);
+    auto old=SelectObject(dc,bitmap);
+    assert(old);
+    auto resources=[](){
+        HANDLE h=GetCurrentProcess();
+        PROCESS_MEMORY_COUNTERS_EX m{};
+        K32GetProcessMemoryInfo(h,reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m),sizeof m);
+        printf("GDI %lu USER %lu private %zu KiB\n",GetGuiResources(h,0),GetGuiResources(h,1),m.PrivateUsage/1024);
+        return std::array<DWORD,2>{GetGuiResources(h,0),GetGuiResources(h,1)};
+    };
+    auto cycle=[&](bool measure){
+        auto view=ed->lpVtbl->createView(ed,"editor");assert(view);
+        assert(view->lpVtbl->attached(view,parent,"HWND")==ok);
+        HWND w=GetWindow(parent,GW_CHILD);assert(w);
+        auto paint=[&]{SendMessage(w,WM_PRINTCLIENT,WPARAM(dc),PRF_CLIENT);GdiFlush();};
+        paint();
+        if(measure){
+            auto time=[&](const char* label,int n,auto action){
+                auto start=std::chrono::steady_clock::now();
+                for(int i=0;i<n;i++){action(i);paint();}
+                printf("%s: %.3f ms/frame\n",label,std::chrono::duration<double,std::milli>(
+                    std::chrono::steady_clock::now()-start).count()/n);
+            };
+            time("Host repaint",60,[](int){});
+            time("Playback",60,[&](int){tick();});
+            SendMessage(w,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(980,30));
+            time("Follow",30,[&](int){tick();});
+            resources();
+        }
+        assert(view->lpVtbl->removed(view)==ok);assert(!view->lpVtbl->release(view));
+        assert(!GetWindow(parent,GW_CHILD));
+    };
+    cycle(true);
+    for(int i=0;i<5;i++)cycle(false);
+    auto before=resources();
+    for(int i=0;i<50;i++)cycle(false);
+    auto after=resources();
+    assert(after[0]<=before[0]&&after[1]<=before[1]);
+    SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);DestroyWindow(parent);
+}
+int main(int argc,char** argv){
     testTree();
-    auto dll=LoadLibraryW(L"dist\\OpenHarmonic.vst3");assert(dll);
+    auto dll=LoadLibraryA(argc>1?argv[1]:"dist\\OpenHarmonic.vst3");assert(dll);
     assert(((bool(*)())GetProcAddress(dll,"InitDll"))());
     auto f=((Steinberg_IPluginFactory2*(*)())GetProcAddress(dll,"GetPluginFactory"))();
     Steinberg_PClassInfo2 info{};assert(f->lpVtbl->getClassInfo2(f,0,&info)==ok);
@@ -157,6 +218,14 @@ int main(){
     for(int i=0;i<400;i++){run();for(auto x:left)assert(std::isfinite(x)&&fabs(x)<1);}
     printf("96 kHz, 8 simultaneous trees: %.3f s CPU wall time for 1 s audio\n",std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
     stop();
+    if(argc>1){
+        auto defaults=preset(0);
+        for(int i=0;i<Count;i++)set(i,defaults[i]);
+        setup(48000);note(48,true);
+        for(int i=0;i<1500;i++)run();
+        benchmark(ed,[&]{for(int i=0;i<6;i++)run();});
+        stop();
+    }
     midi->lpVtbl->release(midi);ed->lpVtbl->release(ed);a->lpVtbl->release(a);
     c->lpVtbl->terminate(c);c->lpVtbl->release(c);f->lpVtbl->release(f);
     assert(((bool(*)())GetProcAddress(dll,"ExitDll"))());FreeLibrary(dll);

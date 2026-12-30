@@ -154,6 +154,8 @@ public:
             float filter=1-std::exp(-2*pi*(450+14500*brightness*brightness)/rate);
             float outGain=std::pow(10.f,db(p[Level])*.05f);
             float a=1/(attack(p[Attack])*rate),r=std::exp(-6.9f/(release(p[Release])*rate));
+            const float glide=1-std::exp(-dt/(.012f+.16f*p[Slide]));
+            const float tuning=1-std::exp(-dt*300);
             float l[16]{},rr[16]{};
             int active=0,root=-1; uint64_t recent=0; float where=-1;
             for(auto& v:notes) if(v.order) {
@@ -164,21 +166,21 @@ public:
                 if(v.order>recent){recent=v.order;where=v.where;root=v.key;}
                 v.clock+=dt*tempo/(60*duration(p[Length]));
                 if(v.clock>=2) v.clock=indexOf(Clock,p[Clock])==1?v.clock-2:1;
-                v.baseKey+=(v.key-v.baseKey)*(1-std::exp(-dt/(.012f+.16f*p[Slide])));
+                v.baseKey+=(v.key-v.baseKey)*glide;
                 const float base=440.f*std::exp2((v.baseKey-69+p[Bend]*4-2)/12.f)/rate;
                 float bass=0;
-                for(int b=0;b<branches;b++) bass=std::min(bass,path(p,b,v.where));
-                v.subHz=std::min(.45f,base*std::exp2(bass/12));
                 float vl[16]{},vr[16]{};
                 for(int b=0;b<branches;b++) {
                     auto& o=v.osc[b];
                     float wobble=phase+b*.3171f;
                     float cents=p[Drift]*(o.pan*12+4.4f*sine(wobble-int(wobble)));
-                    float delta=path(p,b,v.where)+cents*.01f;
+                    float interval=path(p,b,v.where);
+                    bass=std::min(bass,interval);
+                    float delta=interval+cents*.01f;
                     float hz=base*std::exp2(delta/12);
                     float dest=std::min(.45f,hz);
                     if(!o.inc) o.inc=dest;
-                    float di=(dest-o.inc)*(1-std::exp(-dt*300))/count;
+                    float di=(dest-o.inc)*tuning/count;
                     float gain=std::clamp((.45f-hz)*10,0.f,1.f)*std::min(1.15f,std::exp2(-delta/48));
                     o.amp+=(gain-o.amp)*std::min(1.f,dt*240);
                     float spread=o.pan*p[Width]*(.52f+.48f*v.where);
@@ -200,6 +202,7 @@ public:
                         stepPhase(o.ph,o.inc);
                     }
                 }
+                v.subHz=std::min(.45f,base*std::exp2(bass/12));
                 for(int j=0;j<count;j++){
                     v.env=v.tail?v.env*r:std::min(1.f,v.env+a);
                     float sub=1.55f*sine(v.sub);
