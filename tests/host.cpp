@@ -42,8 +42,8 @@ static void screen(Steinberg_Vst_IEditController* ctrl){
     DeleteObject(bm);DeleteDC(mem);ReleaseDC(w,dc);
     assert(view->lpVtbl->removed(view)==ok);view->lpVtbl->release(view);DestroyWindow(parent);
 }
-static void saveWav(const std::vector<short>& pcm){
-    FILE* f=nullptr;fopen_s(&f,"dist/OpenHarmonic.wav","wb");assert(f);
+static void saveWav(const std::vector<short>& pcm,const char* file="dist/OpenHarmonic.wav"){
+    FILE* f=nullptr;fopen_s(&f,file,"wb");assert(f);
     U bytes=U(pcm.size()*2);
     U header[]={0x46464952,36+bytes,0x45564157,0x20746d66,16,0x20001,48000,192000,0x100004,0x61746164,bytes};
     fwrite(header,1,sizeof header,f);fwrite(pcm.data(),2,pcm.size(),f);fclose(f);
@@ -171,6 +171,24 @@ int main(int argc,char** argv){
     assert(ed->lpVtbl->getParamNormalized(ed,Length)==.75);
     assert(ed->lpVtbl->getParamNormalized(ed,node(2,1))==preset(0)[node(2,1)]);
     state[0]=0;assert(c->lpVtbl->setState(c,&stream)!=ok);
+    Steinberg_Vst_ParameterInfo param{};
+    assert(ed->lpVtbl->getParameterInfo(ed,Instrument,&param)==ok&&param.stepCount==instruments-1);
+    const wchar_t* legacy[]={L"Atlas Strings",L"Golden Brass",L"Vesper Choir",L"Prism Glass",L"Silk Pluck",L"Velvet Reed"};
+    for(int i=0;i<instruments;i++){
+        double value=i/double(instruments-1);
+        set(Instrument,value);
+        assert(c->lpVtbl->getState(c,&stream)==ok);
+        set(Instrument,i?0:1);
+        assert(c->lpVtbl->setState(c,&stream)==ok);
+        auto recalled=ed->lpVtbl->getParamNormalized(ed,Instrument);
+        assert(fabs(recalled-value)<1e-6);
+        char16_t label[128]{};
+        assert(ed->lpVtbl->getParamStringByValue(ed,Instrument,recalled,label)==ok);
+        assert(!memcmp(label,sounds[i],(wcslen(sounds[i])+1)*2));
+        if(i%5==0)assert(!wcscmp(sounds[i],legacy[i/5]));
+    }
+    set(Instrument,0);
+    puts("PASS: all instrument names, original selections and state recall");
     constexpr int block=240;
     float left[block],right[block];float* bus[]={left,right};
     Steinberg_Vst_AudioBusBuffers output{};output.numChannels=2;output.Steinberg_Vst_AudioBusBuffers_channelBuffers32=bus;
@@ -212,6 +230,33 @@ int main(int argc,char** argv){
         }
         assert(sig>1&&fabs(sig-last)>.001);printf("instrument %d energy %.4f\n",k,sig);last=sig;stop();
     }
+    // A/B the new timbres using the same isolated key and mix for each.
+    pcm.clear();
+    auto defaults=preset(0);
+    for(int i=0;i<Count;i++)set(i,defaults[i]);
+    set(Attack,.12);set(Release,.14);set(Space,.17);set(Blend,1);set(Clock,1);
+    for(int k=0;k<instruments;k++)if(k%5){
+        set(Instrument,k/double(instruments-1));
+        setup(48000);note(55,true);
+        double power=0;
+        for(int i=0;i<400;i++){
+            if(i==310)note(55,false);
+            run();
+            for(int j=0;j<block;j++)for(float x:{left[j],right[j]}){
+                assert(std::isfinite(x)&&fabs(x)<1);
+                power+=x*x;pcm.push_back(short(x*32767));
+            }
+        }
+        assert(power>1);stop();
+    }
+    saveWav(pcm,"dist/OpenHarmonic-New-Instruments.wav");
+    setup(48000);note(48,true);
+    for(int i=0;i<instruments*10;i++){
+        set(Instrument,(i/10)/double(instruments-1));run();
+        for(int j=0;j<block;j++)assert(std::isfinite(left[j])&&std::isfinite(right[j]));
+    }
+    stop();
+    puts("PASS: held-note instrument changes and individual sound checks");
     setup(96000);set(Playing,1);
     for(int i=0;i<12;i++)note(30+5*i,true);
     auto start=std::chrono::steady_clock::now();
@@ -219,7 +264,6 @@ int main(int argc,char** argv){
     printf("96 kHz, 8 simultaneous trees: %.3f s CPU wall time for 1 s audio\n",std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
     stop();
     if(argc>1){
-        auto defaults=preset(0);
         for(int i=0;i<Count;i++)set(i,defaults[i]);
         setup(48000);note(48,true);
         for(int i=0;i<1500;i++)run();

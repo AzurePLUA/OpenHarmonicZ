@@ -80,7 +80,8 @@ inline Values preset(int k) {
     Values p{};
     std::copy_n(settings[k],10,p.begin());
     p[Clock]=k==4?.5f:0;
-    p[Instrument]=(k==2?3:k==3?5:k==4?2:k)/float(instruments-1);p[Blend]=.7f;
+    constexpr Sound sceneSounds[]={Atlas,Golden,Prism,Velvet,Vesper};
+    p[Instrument]=sceneSounds[k]/float(instruments-1);p[Blend]=.7f;
     p[Bend]=.5f; p[Patch]=k/float(scenes-1);
     for(int s=1;s<=stages;s++) for(int b=0;b<branches;b++) {
         int v=tree[s-1][b];

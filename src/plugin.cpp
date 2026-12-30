@@ -200,7 +200,7 @@ static Steinberg_IPluginFactory2Vtbl factoryTable{
         if(i)return no;*c={};memcpy(c->cid,classId,16);c->cardinality=INT_MAX;
         strcpy_s(c->category,"Audio Module Class");strcpy_s(c->name,"OpenHarmonic");
         strcpy_s(c->vendor,"OpenHarmonicZ");strcpy_s(c->subCategories,"Instrument|Synth");
-        strcpy_s(c->version,"0.1.1");strcpy_s(c->sdkVersion,"VST 3.8.0");return ok;
+        strcpy_s(c->version,"0.2.0");strcpy_s(c->sdkVersion,"VST 3.8.0");return ok;
     }
 };
 static Steinberg_IPluginFactory2 factory{&factoryTable};

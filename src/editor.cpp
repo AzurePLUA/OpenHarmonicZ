@@ -342,10 +342,22 @@ struct Editor {
     void menu(int id){
         HMENU m=CreatePopupMenu();
         int sel=indexOf(id,p->params[id]);
-        for(int i=0;i<=step(id);i++){
+        auto item=[&](int i){
             wchar_t buf[128];format(id,float(i)/step(id),buf);
             AppendMenuW(m,MF_STRING|(sel==i?MF_CHECKED:0),i+1,buf);
-        }
+        };
+        if(id==Instrument){
+            auto family=[&](const wchar_t* title,std::initializer_list<Sound> list,bool column=false){
+                AppendMenuW(m,MF_STRING|MF_GRAYED|(column?MF_MENUBARBREAK:0),0,title);
+                for(auto i:list)item(i);
+            };
+            family(L"STRINGS",{Atlas,Cello,Viola});
+            family(L"WINDS AND BRASS",{Flute,Bassoon,Velvet,Golden,Trumpet,Horn});
+            family(L"VOICES AND SYNTHS",{Vesper,Voices,Aurora,Square,Saw});
+            family(L"KEYS AND ORGANS",{Felt,Tines,Drawbars,Pipes},true);
+            family(L"BELLS AND MALLETS",{Prism,Celesta,Vibes,Marimba});
+            family(L"PLUCKS AND BASS",{Silk,Nylon,Harp,Bass});
+        }else for(int i=0;i<=step(id);i++)item(i);
         POINT pt;GetCursorPos(&pt);
         int k=TrackPopupMenu(m,TPM_RETURNCMD|TPM_NONOTIFY,pt.x,pt.y,0,win,nullptr)-1;
         DestroyMenu(m);
