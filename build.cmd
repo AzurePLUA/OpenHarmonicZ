@@ -15,4 +15,5 @@ cl %FLAGS% build\sounds.res /LD src\plugin.cpp src\editor.cpp /Fedist\OpenHarmon
 copy /y vendor\LICENSE.txt dist\Steinberg-LICENSE.txt >nul
 cl %FLAGS% tests\host.cpp /Febuild\host.exe user32.lib gdi32.lib gdiplus.lib || exit /b 1
 build\host.exe || exit /b 1
-
+rc /nologo /fobuild\install.res src\install.rc || exit /b 1
+cl %FLAGS% src\install.cpp build\install.res /Fedist\Install-OpenHarmonic.exe /link /SUBSYSTEM:WINDOWS /MANIFESTUAC:"level='requireAdministrator' uiAccess='false'" user32.lib shell32.lib ole32.lib uuid.lib || exit /b 1
