@@ -48,6 +48,29 @@ void Editor::refresh() {
     }
 }
 
+void Editor::layout(const Song* song, float position) {
+    columnCount = song ? song->count : stages;
+    treeWidth = follow ? (song ? columnCount * 110.f : 1880.f) : 968.f;
+    treeLeft = follow ? 380 - position * treeWidth : 46;
+    columns[0] = treeLeft;
+    for (int i = 1; i <= columnCount; ++i) {
+        float time = song ? song->center(i) : i / float(stages);
+        columns[i] = treeLeft + time * treeWidth;
+    }
+}
+
+int Editor::columnAt(int x, float radius) const {
+    int nearest = 0;
+    for (int stage = 1; stage <= columnCount; ++stage) {
+        float distance = std::abs(x - columns[stage]);
+        if (distance < radius) {
+            radius = distance;
+            nearest = stage;
+        }
+    }
+    return nearest;
+}
+
 int Editor::hit(int x, int y) const {
     if (y >= 575 && x >= 2 && x < 2 + knobCount * 96) {
         int i = (x - 2) / 96;
@@ -57,8 +80,7 @@ int Editor::hit(int x, int y) const {
         return Growth;
     }
     if (!follow && y >= 153 && y <= 453) {
-        int stage = int((x - firstColumn()) / columnWidth + .5f);
-        if (stage >= 1 && stage <= 8 && std::abs(x - firstColumn() - stage * columnWidth) < 10) {
+        if (int stage = columnAt(x, 10)) {
             float distance = 9;
             int best = -1;
             for (int branch = 0; branch < branches; branch++) {
@@ -161,10 +183,16 @@ void Editor::menu(int id) {
         return;
     }
     auto values = preset(selection);
-    for (int i = 0; i < Count; i++) {
-        if (i != Bend && i != Pedal && i != Playing && plugin->params[i] != values[i]) {
+    auto song = songFor(selection);
+    int limit = song ? Nodes + branches * song->count : TreeCount;
+    for (int i = 0; i < limit; i++) {
+        if (i != Patch && i != Bend && i != Pedal && i != Playing && plugin->params[i] != values[i]) {
             plugin->change(i, values[i]);
         }
+    }
+    // Switch clocks once all of the new destinations are in place.
+    if (selection != selected) {
+        plugin->change(Patch, values[Patch]);
     }
 }
 
@@ -180,6 +208,11 @@ void Editor::finish() {
 }
 
 void Editor::mouse(UINT msg, int x, int y) {
+    // A host can deliver the first click before the first paint.
+    if (!valid) {
+        auto song = songFor(indexOf(Patch, plugin->params[Patch]));
+        layout(song, plugin->params[Growth]);
+    }
     if (msg == WM_LBUTTONUP) {
         finish();
         if (GetCapture() == window) {
@@ -207,8 +240,7 @@ void Editor::mouse(UINT msg, int x, int y) {
     }
 
     if (y >= 132 && y <= 157) {
-        int stage = int((x - firstColumn()) / columnWidth + .5f);
-        if (stage > 0 && stage <= 8 && std::abs(x - firstColumn() - stage * columnWidth) < 44) {
+        if (int stage = columnAt(x, 44)) {
             chooseChord(stage);
         }
         return;
@@ -225,6 +257,11 @@ void Editor::mouse(UINT msg, int x, int y) {
 void Editor::movePointer(int x, int y) {
     int id = hit(x, y);
     hoverId = id >= Nodes ? id : -1;
+    if (columnCount > stages && y >= 132 && y <= 157) {
+        if (int stage = columnAt(x, 44)) {
+            hoverId = node(stage, 0);
+        }
+    }
     if (dragId < 0) {
         return;
     }
@@ -250,7 +287,20 @@ void Editor::beginDrag(int x, int y, bool reset) {
     }
     if (reset) {
         int sceneIndex = indexOf(Patch, plugin->params[Patch]);
-        plugin->change(dragId, preset(sceneIndex)[dragId]);
+        auto defaults = preset(sceneIndex);
+        // If the song doubled this part, put the whole dot back together.
+        if (dragId >= Nodes && isSong(sceneIndex) && !(GetKeyState(VK_SHIFT) & 0x8000)) {
+            float current = plugin->params[dragId];
+            int stage = 1 + (dragId - Nodes) / branches;
+            for (int branch = 0; branch < branches; ++branch) {
+                int id = node(stage, branch);
+                if (plugin->params[id] == current && defaults[id] == defaults[dragId]) {
+                    plugin->change(id, defaults[id]);
+                }
+            }
+        } else {
+            plugin->change(dragId, defaults[dragId]);
+        }
         dragId = -1;
         return;
     }

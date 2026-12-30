@@ -1,7 +1,6 @@
 #pragma once
 
 #include "tree.h"
-#include "presets/songs.h"
 #include "bank.h"
 #include "voices.h"
 #include "hall.h"
@@ -58,7 +57,6 @@ private:
 
     void readControls(const Values& target, bool audition);
     Step prepareStep(int count, const Values& target);
-    void renderLead(Note& note, const Song& song, float base, const Step& step, Stereo& mix);
     void renderNote(Note& note, const Step& step, Stereo& mix);
     void renderBranch(Oscillator& osc, float interval, float base, float position, int branch,
                       const Step& step, Stereo& output);

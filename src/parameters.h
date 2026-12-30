@@ -1,6 +1,6 @@
 #pragma once
 
-#include "presets/catalog.h"
+#include "presets/songs.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -34,12 +34,14 @@ enum Param {
     Instrument,
     Blend,
     Nodes,
-    Count = Nodes + branches * stages
+    TreeCount = Nodes + branches * stages,
+    Count = Nodes + branches * maxChords
 };
 
-static_assert(Growth == 0 && Instrument == 15 && Blend == 16 && Nodes == 17 && Count == 113);
+static_assert(Growth == 0 && Instrument == 15 && Blend == 16 && Nodes == 17 && TreeCount == 113 &&
+              Count == 701);
 
-// The first column is unison. Only the eight destinations take up storage.
+// Song columns after the eighth use new IDs. Old automation stays put.
 constexpr int node(int stage, int branch) {
     return Nodes + (stage - 1) * branches + branch;
 }

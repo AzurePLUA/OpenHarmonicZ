@@ -20,9 +20,13 @@ No MIDI keyboard? Drag the thin bar under the piano to the spot you want to hear
 
 ## Songs
 
-I also added 8 songs to the same menu. The gold bars are the melody. You can mess with all the chords underneath it without changing the tune.
+I also added 8 songs to the same menu. Pick one and it'll switch over to **Song mode**.
 
-![Joy to the World playing on the celesta. Short gold bars show the melody above the editable backing chords.](docs/JoyToTheWorld.png)
+The entire song is played through the same 12 voices. The tune comes from how the chords are laid out. Grab one of the top dots in **Joy to the World** and move it down a few notes. You just changed the tune.
+
+There's 57 chords in this one. Click **Full song** to follow along up close. Click **Follow** to see the whole thing again and edit it.
+
+![Joy to the World playing on the celesta. The playhead is on chord 7 of 57.](docs/JoyToTheWorld.png)
 
 **Christmas**
 
@@ -32,7 +36,7 @@ Joy to the World, Silent Night, We Three Kings and Good King Wenceslas
 
 Für Elise, Ode to Joy, The Entertainer and Twinkle Twinkle
 
-These are short arrangements. Play a different key and the whole thing moves with you. You can change the instrument while you're holding the key down too.
+These are short arrangements. Pick any of the 5 harmonic trees to go back to the original mode. Play a different key and the whole thing moves with you. You can change the instrument while you're holding the key down too.
 
 So if for whatever reason you wanted to play Für Elise on a bassoon, you can :P
 

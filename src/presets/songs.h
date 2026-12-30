@@ -1,6 +1,8 @@
 #pragma once
 
 #include "catalog.h"
+#include <algorithm>
+#include <array>
 
 namespace oh {
 
@@ -9,130 +11,187 @@ struct Chord {
     bool minor;
 };
 
-struct Tone {
-    int semitones;
+struct SongChord {
+    Chord harmony;
+    int top;
     int ticks;
 };
 
-// The top line sits one octave above the key. Durations are relative,
-// so a dotted rhythm survives a change to the Length knob.
-// The README lists the print editions for these themes.
+// Each entry is a whole chord. The highest pitch picks its inversion.
+// Chord names are relative to C. Press another key and everything moves.
 namespace tunes {
 
-// Two adjacent notes at the same pitch get two strikes.
-// One long note gets one.
-constexpr Tone joy[] = {
-    {12, 4}, {11, 3}, {9, 1},  {7, 6},  {5, 2},  {4, 4},  {2, 4},  {0, 6}, {7, 2},  {9, 6},
-    {9, 2},  {11, 6}, {11, 2}, {12, 6}, {12, 2}, {12, 2}, {11, 2}, {9, 2}, {7, 2},  {7, 3},
-    {5, 1},  {4, 2},  {12, 2}, {12, 2}, {11, 2}, {9, 2},  {7, 2},  {7, 3}, {5, 1},  {4, 2},
-    {4, 2},  {4, 2},  {4, 2},  {4, 2},  {4, 1},  {5, 1},  {7, 6},  {5, 1}, {4, 1},  {2, 2},
-    {2, 2},  {2, 2},  {2, 1},  {4, 1},  {5, 6},  {4, 1},  {2, 1},  {0, 2}, {12, 4}, {9, 2},
-    {7, 3},  {5, 1},  {4, 2},  {5, 2},  {4, 4},  {2, 4},  {0, 8},
+constexpr Chord C{0, false}, D{2, false}, Eb{3, false}, F{5, false}, G{7, false};
+constexpr Chord Ab{8, false}, Bb{10, false};
+constexpr Chord Cm{0, true}, Dm{2, true}, Fm{5, true}, Am{9, true};
+
+constexpr SongChord joy[] = {
+    {C, 24, 4}, {G, 23, 3},  {Am, 21, 1}, {C, 19, 6},  {F, 17, 2}, {C, 16, 4}, {G, 14, 4}, {C, 12, 6},
+    {C, 19, 2},
+
+    {F, 21, 6}, {Dm, 21, 2}, {G, 23, 6},  {G, 23, 2},  {C, 24, 6},
+
+    {C, 24, 2}, {C, 24, 2},  {G, 23, 2},  {Am, 21, 2}, {C, 19, 2}, {C, 19, 3}, {F, 17, 1}, {C, 16, 2},
+    {C, 24, 2},
+
+    {C, 24, 2}, {G, 23, 2},  {Am, 21, 2}, {C, 19, 2},  {C, 19, 3}, {F, 17, 1}, {C, 16, 2},
+
+    {C, 16, 2}, {Am, 16, 2}, {C, 16, 2},  {Am, 16, 2}, {C, 16, 1}, {F, 17, 1}, {C, 19, 6}, {Dm, 17, 1},
+    {C, 16, 1},
+
+    {G, 14, 2}, {Dm, 14, 2}, {G, 14, 2},  {G, 14, 1},  {C, 16, 1}, {F, 17, 6}, {C, 16, 1}, {G, 14, 1},
+
+    {C, 12, 2}, {C, 24, 4},  {F, 21, 2},  {C, 19, 3},  {F, 17, 1}, {C, 16, 2}, {F, 17, 2}, {C, 16, 4},
+    {G, 14, 4}, {C, 12, 8},
 };
 
-constexpr Tone silentNight[] = {
-    {7, 3},  {9, 1},  {7, 2},  {4, 6},  {7, 3},  {9, 1},  {7, 2},  {4, 6},  {14, 4}, {14, 2},
-    {11, 6}, {12, 4}, {12, 2}, {7, 6},  {9, 4},  {9, 2},  {12, 3}, {11, 1}, {9, 2},  {7, 3},
-    {9, 1},  {7, 2},  {4, 6},  {9, 4},  {9, 2},  {12, 3}, {11, 1}, {9, 2},  {7, 3},  {9, 1},
-    {7, 2},  {4, 6},  {14, 4}, {14, 2}, {17, 3}, {14, 1}, {11, 2}, {12, 6}, {16, 6}, {12, 2},
-    {7, 2},  {4, 2},  {7, 3},  {5, 1},  {2, 2},  {0, 12},
+constexpr SongChord silentNight[] = {
+    {C, 19, 3}, {F, 21, 1}, {C, 19, 2},  {C, 16, 6}, {C, 19, 3}, {F, 21, 1}, {C, 19, 2},  {C, 16, 6},
+
+    {G, 26, 4}, {G, 26, 2}, {G, 23, 6},  {C, 24, 4}, {C, 24, 2}, {C, 19, 6},
+
+    {F, 21, 4}, {F, 21, 2}, {F, 24, 3},  {G, 23, 1}, {F, 21, 2}, {C, 19, 3}, {Am, 21, 1}, {C, 19, 2},
+    {C, 16, 6},
+
+    {F, 21, 4}, {F, 21, 2}, {F, 24, 3},  {G, 23, 1}, {F, 21, 2}, {C, 19, 3}, {Am, 21, 1}, {C, 19, 2},
+    {C, 16, 6},
+
+    {G, 26, 4}, {G, 26, 2}, {Dm, 29, 3}, {G, 26, 1}, {G, 23, 2}, {C, 24, 6}, {C, 28, 6},
+
+    {C, 24, 2}, {C, 19, 2}, {C, 16, 2},  {C, 19, 3}, {F, 17, 1}, {G, 14, 2}, {C, 12, 12},
 };
 
-constexpr Tone kings[] = {
-    {7, 2},  {5, 1}, {3, 2}, {0, 1}, {2, 1}, {3, 1}, {2, 1}, {0, 3}, {7, 2}, {5, 1}, {3, 2},
-    {0, 1},  {2, 1}, {3, 1}, {2, 1}, {0, 3}, {3, 2}, {3, 1}, {5, 2}, {5, 1}, {7, 2}, {7, 1},
-    {10, 1}, {8, 1}, {7, 1}, {5, 1}, {7, 1}, {5, 1}, {3, 2}, {2, 1}, {0, 6},
+constexpr SongChord kings[] = {
+    {Cm, 19, 2}, {Fm, 17, 1}, {Cm, 15, 2}, {Cm, 12, 1}, {G, 14, 1},  {Cm, 15, 1},
+    {G, 14, 1},  {Cm, 12, 3},
+
+    {Cm, 19, 2}, {Fm, 17, 1}, {Cm, 15, 2}, {Cm, 12, 1}, {G, 14, 1},  {Cm, 15, 1},
+    {G, 14, 1},  {Cm, 12, 3},
+
+    {Eb, 15, 2}, {Eb, 15, 1}, {Bb, 17, 2}, {Bb, 17, 1}, {Cm, 19, 2}, {Cm, 19, 1},
+    {Eb, 22, 1}, {Ab, 20, 1}, {Cm, 19, 1},
+
+    {Fm, 17, 1}, {Cm, 19, 1}, {Fm, 17, 1}, {Cm, 15, 2}, {G, 14, 1},  {Cm, 12, 6},
 };
 
-constexpr Tone wenceslas[] = {
-    {0, 1},  {0, 1},  {0, 1},  {2, 1},  {0, 1}, {0, 1}, {-5, 2}, {-3, 1}, {-5, 1}, {-3, 1}, {-1, 1},
-    {0, 2},  {0, 2},  {0, 1},  {0, 1},  {0, 1}, {2, 1}, {0, 1},  {0, 1},  {-5, 2}, {-3, 1}, {-5, 1},
-    {-3, 1}, {-1, 1}, {0, 2},  {0, 2},  {7, 1}, {5, 1}, {4, 1},  {2, 1},  {4, 1},  {2, 1},  {0, 2},
-    {-3, 1}, {-5, 1}, {-3, 1}, {-1, 1}, {0, 2}, {0, 2}, {-5, 1}, {-5, 1}, {-3, 1}, {-1, 1}, {0, 1},
-    {0, 1},  {2, 2},  {7, 1},  {5, 1},  {4, 1}, {2, 1}, {0, 1},  {5, 1},  {0, 2},
+constexpr SongChord wenceslas[] = {
+    {C, 12, 1}, {F, 12, 1}, {C, 12, 1}, {G, 14, 1}, {C, 12, 1},  {F, 12, 1},  {C, 7, 2},
+
+    {F, 9, 1},  {C, 7, 1},  {Dm, 9, 1}, {G, 11, 1}, {C, 12, 2},  {C, 12, 2},
+
+    {C, 12, 1}, {F, 12, 1}, {C, 12, 1}, {G, 14, 1}, {C, 12, 1},  {F, 12, 1},  {C, 7, 2},
+
+    {F, 9, 1},  {C, 7, 1},  {Dm, 9, 1}, {G, 11, 1}, {C, 12, 2},  {C, 12, 2},
+
+    {C, 19, 1}, {F, 17, 1}, {C, 16, 1}, {G, 14, 1}, {Am, 16, 1}, {G, 14, 1},  {C, 12, 2},
+
+    {F, 9, 1},  {C, 7, 1},  {Dm, 9, 1}, {G, 11, 1}, {C, 12, 2},  {C, 12, 2},
+
+    {C, 7, 1},  {G, 7, 1},  {Dm, 9, 1}, {G, 11, 1}, {C, 12, 1},  {Am, 12, 1}, {G, 14, 2},
+
+    {C, 19, 1}, {F, 17, 1}, {C, 16, 1}, {G, 14, 1}, {C, 12, 1},  {F, 17, 1},  {C, 12, 2},
 };
 
-constexpr Tone elise[] = {
-    {7, 1},  {6, 1},  {7, 1}, {6, 1}, {7, 1},  {2, 1},  {5, 1}, {3, 1}, {0, 3},
-    {-9, 1}, {-5, 1}, {0, 1}, {2, 3}, {-5, 1}, {-1, 1}, {2, 1}, {3, 3}, {-5, 1},
-    {7, 1},  {6, 1},  {7, 1}, {6, 1}, {7, 1},  {2, 1},  {5, 1}, {3, 1}, {0, 3},
-    {-9, 1}, {-5, 1}, {0, 1}, {2, 3}, {-5, 1}, {3, 1},  {2, 1}, {0, 4},
+constexpr SongChord elise[] = {
+    {Cm, 19, 1}, {D, 18, 1},  {Cm, 19, 1}, {D, 18, 1},  {Cm, 19, 1},
+    {G, 14, 1},  {Fm, 17, 1}, {Cm, 15, 1},
+
+    {Cm, 12, 3}, {Cm, 3, 1},  {Cm, 7, 1},  {Cm, 12, 1}, {G, 14, 3},
+    {G, 7, 1},   {G, 11, 1},  {G, 14, 1},  {Cm, 15, 3}, {Cm, 7, 1},
+
+    {Cm, 19, 1}, {D, 18, 1},  {Cm, 19, 1}, {D, 18, 1},  {Cm, 19, 1},
+    {G, 14, 1},  {Fm, 17, 1}, {Cm, 15, 1},
+
+    {Cm, 12, 3}, {Cm, 3, 1},  {Cm, 7, 1},  {Cm, 12, 1}, {G, 14, 3},
+    {G, 7, 1},   {Cm, 15, 1}, {G, 14, 1},  {Cm, 12, 4},
 };
 
-constexpr Tone ode[] = {
-    {4, 2}, {4, 2}, {5, 2}, {7, 2}, {7, 2}, {5, 2}, {4, 2}, {2, 2}, {0, 2}, {0, 2},
-    {2, 2}, {4, 2}, {4, 3}, {2, 1}, {2, 4}, {4, 2}, {4, 2}, {5, 2}, {7, 2}, {7, 2},
-    {5, 2}, {4, 2}, {2, 2}, {0, 2}, {0, 2}, {2, 2}, {4, 2}, {2, 3}, {0, 1}, {0, 4},
+constexpr SongChord ode[] = {
+    {C, 16, 2}, {C, 16, 2},  {F, 17, 2}, {C, 19, 2}, {G, 19, 2}, {F, 17, 2}, {C, 16, 2}, {G, 14, 2},
+
+    {C, 12, 2}, {Am, 12, 2}, {G, 14, 2}, {C, 16, 2}, {C, 16, 3}, {G, 14, 1}, {G, 14, 4},
+
+    {C, 16, 2}, {C, 16, 2},  {F, 17, 2}, {C, 19, 2}, {G, 19, 2}, {F, 17, 2}, {C, 16, 2}, {G, 14, 2},
+
+    {C, 12, 2}, {Am, 12, 2}, {G, 14, 2}, {C, 16, 2}, {G, 14, 3}, {C, 12, 1}, {C, 12, 4},
 };
 
-constexpr Tone entertainer[] = {
-    {2, 1},  {3, 1},  {4, 1},  {12, 2}, {4, 1},  {12, 2}, {4, 1},  {12, 6}, {12, 1},
-    {14, 1}, {15, 1}, {16, 1}, {12, 1}, {14, 1}, {16, 2}, {11, 1}, {14, 2}, {12, 7},
-    {2, 1},  {3, 1},  {4, 1},  {12, 2}, {4, 1},  {12, 2}, {4, 1},  {12, 6}, {9, 1},
-    {7, 1},  {6, 1},  {9, 1},  {12, 1}, {16, 2}, {14, 1}, {12, 1}, {9, 1},  {14, 6},
+constexpr SongChord entertainer[] = {
+    {G, 14, 1}, {Cm, 15, 1}, {C, 16, 1},  {C, 24, 2}, {C, 16, 1}, {C, 24, 2}, {C, 16, 1}, {C, 24, 6},
+
+    {C, 24, 1}, {G, 26, 1},  {Cm, 27, 1}, {C, 28, 1}, {C, 24, 1}, {G, 26, 1}, {C, 28, 2}, {G, 23, 1},
+    {G, 26, 2}, {C, 24, 7},
+
+    {G, 14, 1}, {Cm, 15, 1}, {C, 16, 1},  {C, 24, 2}, {C, 16, 1}, {C, 24, 2}, {C, 16, 1}, {C, 24, 6},
+
+    {F, 21, 1}, {C, 19, 1},  {D, 18, 1},  {D, 21, 1}, {F, 24, 1}, {C, 28, 2}, {G, 26, 1}, {C, 24, 1},
+    {D, 21, 1}, {G, 26, 6},
 };
 
-constexpr Tone twinkle[] = {
-    {0, 1}, {0, 1}, {7, 1}, {7, 1}, {9, 1}, {9, 1}, {7, 2}, {5, 1}, {5, 1}, {4, 1}, {4, 1},
-    {2, 1}, {2, 1}, {0, 2}, {7, 1}, {7, 1}, {5, 1}, {5, 1}, {4, 1}, {4, 1}, {2, 2}, {7, 1},
-    {7, 1}, {5, 1}, {5, 1}, {4, 1}, {4, 1}, {2, 2}, {0, 1}, {0, 1}, {7, 1}, {7, 1}, {9, 1},
-    {9, 1}, {7, 2}, {5, 1}, {5, 1}, {4, 1}, {4, 1}, {2, 1}, {2, 1}, {0, 2},
+constexpr SongChord twinkle[] = {
+    {C, 12, 1}, {C, 12, 1}, {C, 19, 1}, {C, 19, 1}, {F, 21, 1}, {F, 21, 1}, {C, 19, 2},
+
+    {F, 17, 1}, {F, 17, 1}, {C, 16, 1}, {C, 16, 1}, {G, 14, 1}, {G, 14, 1}, {C, 12, 2},
+
+    {G, 19, 1}, {G, 19, 1}, {F, 17, 1}, {F, 17, 1}, {C, 16, 1}, {C, 16, 1}, {G, 14, 2},
+
+    {G, 19, 1}, {G, 19, 1}, {F, 17, 1}, {F, 17, 1}, {C, 16, 1}, {C, 16, 1}, {G, 14, 2},
+
+    {C, 12, 1}, {C, 12, 1}, {C, 19, 1}, {C, 19, 1}, {F, 21, 1}, {F, 21, 1}, {C, 19, 2},
+
+    {F, 17, 1}, {F, 17, 1}, {C, 16, 1}, {C, 16, 1}, {G, 14, 1}, {G, 14, 1}, {C, 12, 2},
 };
 
 } // namespace tunes
 
+constexpr int maxChords = 57; // This many columns fit in the saved song layout.
+
 struct Song {
-    const Tone* notes;
+    const SongChord* chords;
     int count;
-    int ticks;
     Sound sound;
     int beats;
-    Chord backing[8];
+    std::array<float, maxChords + 1> boundaries;
 
-    int at(float position) const {
-        float tick = position * ticks;
-        for (int i = 0; i < count - 1; ++i) {
-            tick -= notes[i].ticks;
-            if (tick < 0) {
-                return i;
-            }
-        }
-        return count - 1;
+    // Stage numbers start at one, just like the dots in a regular tree.
+    int stageAt(float position) const {
+        auto start = boundaries.begin();
+        return int(std::upper_bound(start + 1, start + count, position) - start);
+    }
+
+    float center(int stage) const {
+        return (boundaries[stage - 1] + boundaries[stage]) * .5f;
     }
 };
 
-template <size_t N>
-constexpr Song arrange(const Tone (&melody)[N], Sound sound, int beats, const Chord (&chords)[8]) {
-    Song song{melody, int(N), 0, sound, beats, {}};
-    for (auto tone : melody) {
-        song.ticks += tone.ticks;
+template <size_t N> constexpr Song arrange(const SongChord (&chords)[N], Sound sound, int beats) {
+    static_assert(N <= maxChords);
+    Song song{chords, int(N), sound, beats, {}};
+    int ticks = 0;
+    for (int i = 0; i < int(N); ++i) {
+        ticks += chords[i].ticks;
+        song.boundaries[i + 1] = float(ticks);
     }
-    for (int i = 0; i < 8; ++i) {
-        song.backing[i] = chords[i];
+    for (float& boundary : song.boundaries) {
+        boundary /= ticks;
     }
     return song;
 }
 
 inline const Song* songFor(int scene) {
-    constexpr Chord tonic{0, false}, fourth{5, false}, fifth{7, false}, relativeMinor{9, true};
-    constexpr Chord minor{0, true}, dominant{7, false}, flatThird{3, false}, flatSixth{8, false};
     static constexpr Song songs[scenes] = {
         {}, // Cathedral Bloom
-        arrange(tunes::joy, Celesta, 32, {tonic, tonic, fourth, tonic, tonic, tonic, fifth, tonic}),
-        arrange(tunes::silentNight, Harp, 48,
-                {tonic, fifth, tonic, fourth, tonic, fourth, fifth, tonic}),
+        arrange(tunes::joy, Celesta, 32),
+        arrange(tunes::silentNight, Harp, 48),
         {}, // Solar Fanfare
-        arrange(tunes::kings, Nylon, 24,
-                {minor, minor, minor, minor, flatThird, flatSixth, dominant, minor}),
-        arrange(tunes::wenceslas, Vibes, 32, {tonic, tonic, tonic, tonic, tonic, tonic, fifth, tonic}),
+        arrange(tunes::kings, Nylon, 24),
+        arrange(tunes::wenceslas, Vibes, 32),
         {}, // Glass Orchard
-        arrange(tunes::elise, Tines, 16,
-                {minor, minor, dominant, minor, minor, minor, dominant, minor}),
-        arrange(tunes::ode, Square, 16, {tonic, fifth, tonic, fifth, tonic, fifth, tonic, tonic}),
+        arrange(tunes::elise, Tines, 16),
+        arrange(tunes::ode, Square, 16),
         {}, // Event Horizon
-        arrange(tunes::entertainer, Felt, 16,
-                {tonic, tonic, tonic, fifth, tonic, tonic, relativeMinor, fifth}),
-        arrange(tunes::twinkle, Silk, 24, {tonic, fourth, tonic, fifth, tonic, fifth, tonic, tonic}),
+        arrange(tunes::entertainer, Felt, 16),
+        arrange(tunes::twinkle, Silk, 24),
         {}, // Slow Aurora
     };
     return isSong(scene) ? &songs[scene] : nullptr;

@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "state.h"
 #include <new>
 
 namespace oh {
@@ -60,13 +61,6 @@ static Result terminatePlugin(void* port) {
     return ok;
 }
 
-struct State {
-    uint32_t tag = 0x314D484F;
-    Values values;
-};
-
-static_assert(sizeof(State) == 456, "Changing this layout needs a state migration.");
-
 static Result save(void* port, Stream* stream) {
     if (!stream) {
         return no;
@@ -77,8 +71,13 @@ static Result save(void* port, Stream* stream) {
     state.values[Pedal] = 0;
     state.values[Bend] = .5f;
     int bytes = 0;
-    Result result = stream->lpVtbl->write(stream, &state, sizeof state, &bytes);
-    if (result != ok || bytes != sizeof state) {
+    int size = treeBytes;
+    if (isSong(indexOf(Patch, state.values[Patch]))) {
+        state.tag = songTag;
+        size = sizeof state;
+    }
+    Result result = stream->lpVtbl->write(stream, &state, size, &bytes);
+    if (result != ok || bytes != size) {
         return no;
     }
     return ok;
@@ -90,13 +89,28 @@ static Result load(void* port, Stream* stream) {
     }
     State state;
     int bytes = 0;
-    if (stream->lpVtbl->read(stream, &state, sizeof state, &bytes) != ok || bytes != sizeof state ||
-        state.tag != State{}.tag) {
+    auto read = [&](void* dst, int size) {
+        return stream->lpVtbl->read(stream, dst, size, &bytes) == ok && bytes == size;
+    };
+    if (!read(&state, treeBytes)) {
+        return no;
+    }
+    if (state.tag == songTag) {
+        if (!read(state.values.data() + TreeCount, sizeof state - treeBytes)) {
+            return no;
+        }
+    } else if (state.tag != treeTag) {
         return no;
     }
     for (float value : state.values) {
         if (!std::isfinite(value) || value < 0 || value > 1) {
             return no;
+        }
+    }
+    int scene = indexOf(Patch, state.values[Patch]);
+    if (state.tag == treeTag) {
+        if (auto song = songFor(scene)) {
+            migrateSong(state.values, scene, *song);
         }
     }
     for (int i = 0; i < Count; i++) {
@@ -360,7 +374,7 @@ static Steinberg_IPluginFactory2Vtbl factoryTable{
         strcpy_s(c->name, "OpenHarmonic");
         strcpy_s(c->vendor, "OpenHarmonicZ");
         strcpy_s(c->subCategories, "Instrument|Synth");
-        strcpy_s(c->version, "0.3.0");
+        strcpy_s(c->version, "0.4.0");
         strcpy_s(c->sdkVersion, "VST 3.8.0");
         return ok;
     },

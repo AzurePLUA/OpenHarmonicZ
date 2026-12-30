@@ -14,10 +14,10 @@ Inside `src`, start in `presets` to change what you can pick, `audio` to change 
 
 ### Sound and playing
 
-* [Songs](src/presets/songs.h) holds the melodies and backing chords. Each pair gives a pitch in semitones and a duration in ticks. Pitch zero sits one octave above the key. Two notes with the same pitch trigger two separate strikes.
+* [Songs](src/presets/songs.h) holds the chord progressions. Each entry gives a chord relative to C, the highest pitch in semitones above the key and a duration in ticks. Keep that pitch in the chord. For example, `{C, 24, 4}` puts C two octaves up for four ticks. The preset turns each chord into twelve editable dots. Only the dots supply pitches during playback.
 * [Scenes](src/presets/scenes.h) holds the chord progressions, pitch tables and starting knob values. Each row of the pitch table is a stage. Read down a column to follow one voice.
 * [Instruments](src/presets/instruments.h) describes how each sound is made. [The catalog](src/presets/catalog.h) keeps the names, slot numbers and attack and decay settings together.
-* [The pitch tree](src/tree.h) picks chord voicings and calculates the pitch between dots. Both the editor and the synth call `path()`. Change it here once.
+* [The pitch tree](src/tree.h) calculates the pitch between dots. The editor and synth share `path()` for trees and `motionAt()` for songs. Change it here once.
 * [Voices](src/audio/voices.h) decides what happens when a key goes down or comes up. [The synth](src/audio/synth.cpp) renders the branches, mixes the voices and sends them through [the hall](src/audio/hall.h).
 
 ### Interface
@@ -40,7 +40,7 @@ If you change the tree, listen to a single held note and watch the keyboard. The
 
 ### Things worth keeping intact
 
-* A saved project remembers parameter numbers. The first 17 belong to controls. The next 96 belong to the dots, one stage at a time. Keep the existing IDs and VST3 class ID stable. A change to the saved layout needs a reader for old projects.
+* A saved project remembers parameter numbers. The first 17 belong to controls. The next 96 belong to the first eight columns. Song mode adds 49 more columns of 12 dots each. [State handling](src/vst3/state.h) keeps the original trees at 456 bytes and carries older song edits into the corresponding part of the new timeline. Keep the existing IDs and VST3 class ID stable. A change to the saved layout needs a reader for old projects.
 * The five original trees occupy every third scene slot. The two spaces between each pair hold songs. Menu order is separate from saved order.
 * Instrument choices are saved as fractions. The original six sit at 0, 0.2, 0.4, 0.6, 0.8 and 1. Adding another slot changes the spacing. Check old selections before shipping a bigger bank.
 * The audio callback has a deadline. Keep file access, memory allocation, locks and window calls out of it. A very quiet reverb tail still counts as audio.

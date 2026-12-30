@@ -1,9 +1,31 @@
 #pragma once
 
 #include "tree.h"
-#include "songs.h"
 
 namespace oh {
+
+// Double the bass and the inner parts. Four voices share the top.
+// These are only the starting dots. The synth never sees the score.
+inline int songPitch(const SongChord& chord, int branch) {
+    int root = chord.harmony.root;
+    int third = chord.harmony.minor ? 3 : 4;
+    int top = chord.top;
+    int bass = root - 12 - (root > 6 ? 12 : 0);
+    int inversion = (top - root + 12) % 12;
+    int low, high;
+    if (inversion == 0) {
+        low = top - 12 + third;
+        high = top - 5;
+    } else if (inversion == third) {
+        high = top - third;
+        low = high - 5;
+    } else {
+        low = top - 7;
+        high = low + third;
+    }
+    int parts[] = {bass, top - 12, low, high, top, top};
+    return parts[branch / 2];
+}
 
 inline int destination(const Values& values, int scene, int stage, int branch) {
     // Roots are semitones relative to the key you pressed.
@@ -46,12 +68,7 @@ inline int destination(const Values& values, int scene, int stage, int branch) {
     }
 
     if (auto song = songFor(scene)) {
-        auto chord = song->backing[stage - 1];
-        int root = chord.root > 6 ? chord.root - 12 : chord.root;
-        int third = chord.minor ? 3 : 4;
-        // Leave the top octave to the tune. Four parts, three players apiece.
-        int pitches[] = {root - 12, root - 5, root, root + third};
-        return pitches[branch / 3];
+        return songPitch(song->chords[stage - 1], branch);
     }
 
     const Chord* progression = bloom;
@@ -78,8 +95,8 @@ inline Values preset(int scene) {
     constexpr Sound sceneSounds[] = {Atlas, Golden, Prism, Velvet, Vesper};
     Values values{};
     if (auto song = songFor(scene)) {
-        constexpr float backing[] = {0, 0, .12f, .62f, .15f, .68f, .27f, .045f, .26f, .69f};
-        std::copy_n(backing, Clock, values.begin());
+        constexpr float songSettings[] = {0, 0, .12f, .62f, .15f, .68f, .27f, .045f, .26f, .69f};
+        std::copy_n(songSettings, Clock, values.begin());
         auto length = std::find(std::begin(beats), std::end(beats), song->beats);
         values[Length] = float(length - beats) / step(Length);
         values[Instrument] = song->sound / float(instruments - 1);
@@ -95,7 +112,9 @@ inline Values preset(int scene) {
     values[Patch] = scene / float(scenes - 1);
 
     // Build left to right. Each chord can see where the previous one landed.
-    for (int stage = 1; stage <= stages; stage++) {
+    auto song = songFor(scene);
+    int columns = song ? song->count : stages;
+    for (int stage = 1; stage <= columns; stage++) {
         for (int branch = 0; branch < branches; branch++) {
             int note = destination(values, scene, stage, branch);
             values[node(stage, branch)] = normPitch(note);

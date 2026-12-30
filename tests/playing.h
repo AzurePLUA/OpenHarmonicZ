@@ -12,13 +12,15 @@ static void testTree() {
             assert(x >= 0 && x <= 1);
         }
         for (int branch = 0; branch < branches; branch++) {
-            bool song = isSong(scene);
+            auto song = songFor(scene);
             if (!song) {
                 assert(path(values, branch, 0) == 0);
             }
-            for (int stage = 1; stage <= stages; stage++) {
-                assert(std::abs(path(values, branch, (stage - (song ? .5f : 0.f)) / stages) -
-                                pitch(values[node(stage, branch)])) < .001);
+            int columns = song ? song->count : stages;
+            for (int stage = 1; stage <= columns; stage++) {
+                float time = song ? song->center(stage) : stage / float(stages);
+                assert(std::abs(path(values, branch, time) - pitch(values[node(stage, branch)])) <
+                       .001);
                 for (int root = 0; root < 12; root++) {
                     for (bool minor : {false, true}) {
                         int n = voiceChord(values, stage, branch, root, minor);
@@ -30,6 +32,33 @@ static void testTree() {
             }
         }
     }
+}
+
+// Once the dots match, two different scores must sound identical.
+// This catches an extra player following the original tune behind our backs.
+static void testOnlyDotsPlay() {
+    auto render = [](int scene, int top) {
+        Synth synth;
+        synth.reset(48000);
+        Display display;
+        auto values = preset(scene);
+        values[Clock] = 1;
+        values[Growth] = 1;
+        values[Instrument] = 0;
+        values[Blend] = 0;
+        int last = songFor(scene)->count;
+        for (int branch = 0; branch < branches; ++branch) {
+            values[node(last, branch)] = normPitch(branch < 8 ? 0 : top);
+        }
+        std::array<float, 2048> left{}, right{};
+        synth.start(48, 1, 0, 0);
+        synth.render(left.data(), right.data(), int(left.size()), values, display);
+        return left;
+    };
+    auto notes = render(Entertainer, 7);
+    assert(notes == render(Twinkle, 7));
+    assert(notes != render(Entertainer, 9));
+    puts("PASS: song audio follows only the editable chord pitches");
 }
 
 static void testSongClock() {
