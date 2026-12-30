@@ -61,6 +61,10 @@ struct Editor {
     void paint(HDC dc, const RECT& rect, bool print = false);
     void render(const EditorState& state);
 
+    float firstColumn() const {
+        return treeLeft - (isSong(indexOf(Patch, plugin->params[Patch])) ? columnWidth * .5f : 0.f);
+    }
+
     int hit(int x, int y) const;
     void beginDrag(int x, int y, bool reset);
     void movePointer(int x, int y);

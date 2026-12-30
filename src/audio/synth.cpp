@@ -168,12 +168,59 @@ void Synth::renderBranch(Oscillator& osc, float interval, float base, float posi
     }
 }
 
+void Synth::renderLead(Note& note, const Song& song, float base, const Step& step, Stereo& mix) {
+    auto& lead = note.lead;
+    int index = song.at(note.position);
+    int scene = indexOf(Patch, controls[Patch]);
+    if (scene != lead.scene || index != lead.index) {
+        // A new strike has to restart the sample, even on repeated notes.
+        // Fade out the last sample value so we never cut a wave in half.
+        lead.carry = lead.last;
+        lead.oscillator = {};
+        lead.age = 0;
+        lead.scene = scene;
+        lead.index = index;
+    }
+
+    Stereo tone;
+    float interval = float(12 + song.notes[index].semitones);
+    renderBranch(lead.oscillator, interval, base, note.position, 0, step, tone);
+    float sustain = .24f + .22f * step.shape.sustain;
+    float decay = sustain + (1 - sustain) * std::exp(-lead.age / .25f);
+    for (int i = 0; i < step.count; ++i) {
+        float attack = std::min(1.f, lead.age / .004f);
+        lead.last = lead.carry * (1 - attack) + tone.left[i] * attack * decay;
+        lead.age += 1 / rate;
+        mix.left[i] = mix.left[i] * .36f + lead.last * 4.2f;
+        mix.right[i] = mix.right[i] * .36f + lead.last * 4.2f;
+    }
+}
+
 void Synth::renderNote(Note& note, const Step& step, Stereo& mix) {
     int clockMode = indexOf(Clock, controls[Clock]);
-    note.position = advance(note.clock, clockMode, controls[Growth]);
-    note.clock += step.seconds * tempo / (60 * duration(controls[Length]));
-    if (note.clock >= 2) {
-        note.clock = clockMode == 1 ? note.clock - 2 : 1;
+    int scene = indexOf(Patch, controls[Patch]);
+    auto song = songFor(scene);
+    if (song && note.lead.scene != scene) {
+        note.clock = 0;
+        note.lead.clock = 0;
+    }
+    // Let the current syllable ring out. Starting the next one on a
+    // released key sounds like somebody kept a finger on the keyboard.
+    if (song) {
+        if (!note.tail) {
+            auto& clock = note.lead.clock;
+            note.position = advance(float(clock), clockMode, controls[Growth]);
+            clock += step.count * double(tempo) / (rate * 60.0 * duration(controls[Length]));
+            if (clock >= 1) {
+                clock = clockMode == 1 ? clock - 1 : 1;
+            }
+        }
+    } else {
+        note.position = advance(note.clock, clockMode, controls[Growth]);
+        note.clock += step.seconds * tempo / (60 * duration(controls[Length]));
+        if (note.clock >= 2) {
+            note.clock = clockMode == 1 ? note.clock - 2 : 1;
+        }
     }
     note.baseKey += (note.key - note.baseKey) * step.glide;
 
@@ -186,9 +233,14 @@ void Synth::renderNote(Note& note, const Step& step, Stereo& mix) {
         renderBranch(note.oscillators[branch], interval, base, note.position, branch, step,
                      branchesMix);
     }
+    if (song) {
+        renderLead(note, *song, base, step, branchesMix);
+    } else {
+        note.lead = {};
+    }
     note.subIncrement = std::min(.45f, base * std::exp2(bass / 12));
     float body = 1;
-    if (step.shape.sustain != 1) {
+    if (!song && step.shape.sustain != 1) {
         body -=
             controls[Blend] * (1 - step.shape.sustain) * (1 - std::exp(-note.age / step.shape.decay));
     }
@@ -198,7 +250,7 @@ void Synth::renderNote(Note& note, const Step& step, Stereo& mix) {
     for (int j = 0; j < step.count; j++) {
         note.envelope = note.tail ? note.envelope * step.releaseFactor
                                   : std::min(1.f, note.envelope + step.attackStep);
-        float sub = 1.55f * sine(note.subPhase);
+        float sub = (song ? .42f : 1.55f) * sine(note.subPhase);
         stepPhase(note.subPhase, note.subIncrement);
         float gain = .092f * note.velocity * note.envelope * note.body;
         mix.left[j] += (branchesMix.left[j] + sub) * gain;

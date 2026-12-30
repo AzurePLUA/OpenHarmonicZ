@@ -8,6 +8,19 @@ namespace oh {
 // The keyboard, the drawn curves and the oscillators all take this route.
 inline float path(const Values& values, int branch, float time) {
     float position = time * stages;
+    // Songs need a chord on the first beat. Put the editable dots in
+    // the middle of each measure and slide across its boundary.
+    if (isSong(indexOf(Patch, values[Patch]))) {
+        int stage = std::min(stages, int(position + .5f) + 1);
+        float to = float(pitch(values[node(stage, branch)]));
+        if (stage == 1) {
+            return to;
+        }
+        float from = float(pitch(values[node(stage - 1, branch)]));
+        float span = .02f + .98f * values[Slide];
+        float blend = std::clamp((position - (stage - 1)) / span + .5f, 0.f, 1.f);
+        return from + (to - from) * blend * blend * (3 - 2 * blend);
+    }
     int segment = std::min(stages - 1, int(position));
     float from = segment ? float(pitch(values[node(segment, branch)])) : 0.f;
     float to = float(pitch(values[node(segment + 1, branch)]));

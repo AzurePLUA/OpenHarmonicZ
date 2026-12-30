@@ -1,13 +1,9 @@
 #pragma once
 
 #include "tree.h"
+#include "songs.h"
 
 namespace oh {
-
-struct Chord {
-    int root;
-    bool minor;
-};
 
 inline int destination(const Values& values, int scene, int stage, int branch) {
     // Roots are semitones relative to the key you pressed.
@@ -49,6 +45,15 @@ inline int destination(const Values& values, int scene, int stage, int branch) {
         return -note + (pitchClass == 4 ? 1 : 0);
     }
 
+    if (auto song = songFor(scene)) {
+        auto chord = song->backing[stage - 1];
+        int root = chord.root > 6 ? chord.root - 12 : chord.root;
+        int third = chord.minor ? 3 : 4;
+        // Leave the top octave to the tune. Four parts, three players apiece.
+        int pitches[] = {root - 12, root - 5, root, root + third};
+        return pitches[branch / 3];
+    }
+
     const Chord* progression = bloom;
     if (scene == SolarFanfare) {
         progression = fanfare;
@@ -62,7 +67,7 @@ inline int destination(const Values& values, int scene, int stage, int branch) {
 
 inline Values preset(int scene) {
     // Values follow the row of knobs, from Growth through Output.
-    static constexpr float settings[scenes][Clock] = {
+    static constexpr float settings[][Clock] = {
         {0, .75f, .48f, .79f, .41f, .88f, .51f, .24f, .52f, .70f},
         {0, .25f, .33f, .87f, .32f, .78f, .32f, .08f, .33f, .65f},
         {0, .50f, .77f, .28f, .19f, .96f, .68f, .35f, .72f, .70f},
@@ -72,10 +77,20 @@ inline Values preset(int scene) {
 
     constexpr Sound sceneSounds[] = {Atlas, Golden, Prism, Velvet, Vesper};
     Values values{};
-    std::copy_n(settings[scene], Clock, values.begin());
-    values[Clock] = scene == SlowAurora ? .5f : 0;
-    values[Instrument] = sceneSounds[scene] / float(instruments - 1);
-    values[Blend] = .7f;
+    if (auto song = songFor(scene)) {
+        constexpr float backing[] = {0, 0, .12f, .62f, .15f, .68f, .27f, .045f, .26f, .69f};
+        std::copy_n(backing, Clock, values.begin());
+        auto length = std::find(std::begin(beats), std::end(beats), song->beats);
+        values[Length] = float(length - beats) / step(Length);
+        values[Instrument] = song->sound / float(instruments - 1);
+        values[Blend] = .96f;
+    } else {
+        int original = scene / 3;
+        std::copy_n(settings[original], Clock, values.begin());
+        values[Clock] = scene == SlowAurora ? .5f : 0;
+        values[Instrument] = sceneSounds[original] / float(instruments - 1);
+        values[Blend] = .7f;
+    }
     values[Bend] = .5f;
     values[Patch] = scene / float(scenes - 1);
 

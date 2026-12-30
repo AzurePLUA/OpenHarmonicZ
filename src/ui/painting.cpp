@@ -92,6 +92,34 @@ struct Timeline {
     float position, cursor, treeLeft, columnWidth;
 };
 
+// A little gap between the bars makes repeated notes visible.
+static void drawMelody(Canvas& canvas, const Song& song, const Timeline& timeline, int* keys) {
+    const auto& [root, stage, position, cursor, treeLeft, columnWidth] = timeline;
+    int current = song.at(position);
+    float scale = columnWidth * stages / song.ticks;
+    int tick = 0;
+    constexpr int gold = 7;
+    for (int i = 0; i < song.count; ++i) {
+        auto tone = song.notes[i];
+        float x = treeLeft + tick * scale;
+        tick += tone.ticks;
+        float end = treeLeft + tick * scale;
+        if (end < 18 || x > 1042) {
+            continue;
+        }
+        int interval = 12 + tone.semitones;
+        float y = pitchY(float(interval));
+        DWORD color = i == current ? white : alpha(colors[gold], i < current ? 248 : 154);
+        canvas.stroke(x + 1, y, end - 1, y, color, 4);
+        if (i == current) {
+            canvas.haze(cursor, y, 20, colors[gold]);
+            canvas.dot(cursor, y, 5, colors[gold]);
+            canvas.dot(cursor, y, 2.5f, white);
+            keys[std::clamp(root + interval, 0, 127)] = gold;
+        }
+    }
+}
+
 static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& timeline, int* keys) {
     const auto& [root, stage, position, cursor, treeLeft, columnWidth] = timeline;
     wchar_t label[100];
@@ -101,8 +129,10 @@ static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& t
     bool follow = state.follow;
     int hoverId = state.hoverId, dragId = state.dragId;
     graphics.SetClip(RectF(18, 130, 1024, 328));
-    for (int i = 0; i <= 8; i++) {
-        float x = treeLeft + i * columnWidth;
+    auto song = songFor(indexOf(Patch, values[Patch]));
+    float columns = song ? treeLeft - columnWidth * .5f : treeLeft;
+    for (int i = song ? 1 : 0; i <= 8; i++) {
+        float x = columns + i * columnWidth;
         if (x < 18 || x > 1040) {
             continue;
         }
@@ -146,7 +176,7 @@ static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& t
         if (!follow) {
             for (int column = 1; column <= 8; column++) {
                 int id = node(column, branch);
-                float x = treeLeft + column * columnWidth, y = pitchY(float(pitch(values[id])));
+                float x = columns + column * columnWidth, y = pitchY(float(pitch(values[id])));
                 bool hot = hoverId == id || dragId == id;
                 canvas.dot(x, y, hot ? 6.f : 3.3f, hot ? white : color);
                 if (hot) {
@@ -166,6 +196,9 @@ static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& t
         canvas.haze(cursor, y, 19, alpha(colors[branch], 167));
         canvas.dot(cursor, y, 5, colors[branch]);
         canvas.dot(cursor, y, 2.5f, white);
+    }
+    if (song) {
+        drawMelody(canvas, *song, timeline, keys);
     }
     graphics.ResetClip();
 }
@@ -210,10 +243,18 @@ static void drawStatus(Canvas& canvas, const EditorState& state, float position,
     canvas.fill(26, 533, 1008 * position, 2, accent);
     canvas.dot(26 + 1008 * position, 534, 4, accent);
     canvas.text(L"CC1   /   GROWTH", 82, 553, 10, mint, true);
-    canvas.text(follow ? L"Follow playhead    ·    Switch to Full tree to edit"
-                       : L"Drag a dot to retune   ·   Shift-drag to split   ·   Right-click to reset",
-                530, 553, 12, muted);
-    swprintf_s(label, L"%d / 9     ·     %d active", stage + 1, state.active);
+    if (isSong(indexOf(Patch, state.values[Patch]))) {
+        canvas.text(follow ? L"Gold bars play the melody    ·    Switch to Full tree to edit chords"
+                           : L"Gold bars play the melody    ·    Drag the dots to change the backing",
+                    530, 553, 12, muted);
+        swprintf_s(label, L"%d / 8     ·     %d active", stage, state.active);
+    } else {
+        canvas.text(follow
+                        ? L"Follow playhead    ·    Switch to Full tree to edit"
+                        : L"Drag a dot to retune   ·   Shift-drag to split   ·   Right-click to reset",
+                    530, 553, 12, muted);
+        swprintf_s(label, L"%d / 9     ·     %d active", stage + 1, state.active);
+    }
     canvas.text(label, 964, 553, 12, muted);
 }
 
@@ -251,6 +292,9 @@ void Editor::render(const EditorState& state) {
         position = values[Growth];
     }
     int stage = std::clamp(int(position * 8 + .045f + values[Slide] * .455f), 0, 8);
+    if (isSong(indexOf(Patch, values[Patch]))) {
+        stage = std::min(stages, 1 + int(position * stages));
+    }
     DWORD accent = colors[(pitchClass(root) + stage * 3) % branches];
     frame->background(accent);
     Bitmap image(editorWidth, editorHeight, editorWidth * 4, PixelFormat32bppPARGB, (BYTE*)frame->bits);

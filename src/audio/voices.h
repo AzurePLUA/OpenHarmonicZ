@@ -8,7 +8,16 @@ struct Oscillator {
     float phase = 0, increment = 0, gain = 0, pan = 0, samplePhase = 0;
 };
 
+struct Lead {
+    Oscillator oscillator;
+    int scene = -1, index = -1;
+    double clock = 0;
+    float age = 0;
+    float last = 0, carry = 0;
+};
+
 struct Note {
+    Lead lead;
     Oscillator oscillators[branches];
     int key = 0, id = 0, channel = 0;
     uint64_t order = 0; // Zero means this slot is free.

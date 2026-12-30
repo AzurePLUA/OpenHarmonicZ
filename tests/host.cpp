@@ -71,7 +71,7 @@ static Steinberg_IBStreamVtbl streamTable{
     nullptr,
 };
 
-static void screen(Steinberg_Vst_IEditController* controller) {
+static void screen(Steinberg_Vst_IEditController* controller, const wchar_t* path = L"build/tree.png") {
     auto view = controller->lpVtbl->createView(controller, "editor");
     assert(view);
     RectI bounds;
@@ -90,7 +90,7 @@ static void screen(Steinberg_Vst_IEditController* controller) {
     CLSID png = {0x557cf406, 0x1a04, 0x11d3, {0x9a, 0x73, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e}};
     {
         Bitmap image(bitmap, nullptr);
-        assert(image.Save(L"build/tree.png", &png) == Ok);
+        assert(image.Save(path, &png) == Ok);
     }
     DeleteObject(bitmap);
     DeleteDC(memoryDC);
@@ -444,6 +444,67 @@ struct TestHost {
         stop();
     }
 
+    void renderSongs() {
+        std::vector<short> pcm;
+        Stream stream{&streamTable};
+        int count = 0;
+        for (int scene = 0; scene < scenes; ++scene) {
+            auto values = preset(scene);
+            for (int i = 0; i < Count; ++i) {
+                set(i, values[i]);
+            }
+            assert(component->lpVtbl->getState(component, &stream) == ok);
+            assert(state.size() == 456);
+            set(Patch, 0);
+            assert(component->lpVtbl->setState(component, &stream) == ok);
+            auto recalled = controller->lpVtbl->getParamNormalized(controller, Patch);
+            char16_t label[128]{};
+            assert(controller->lpVtbl->getParamStringByValue(controller, Patch, recalled, label) == ok);
+            assert(!memcmp(label, titles[scene], (wcslen(titles[scene]) + 1) * 2));
+            auto song = songFor(scene);
+            if (!song) {
+                assert(recalled == (scene / 3) * .25);
+                continue;
+            }
+            ++count;
+            assert(duration(values[Length]) == song->beats);
+            assert(song->at(0) == 0 && song->at(1) == song->count - 1);
+            int tick = 0;
+            for (int i = 0; i < song->count; ++i) {
+                assert(song->notes[i].ticks > 0);
+                assert(song->at((tick + .5f) / song->ticks) == i);
+                tick += song->notes[i].ticks;
+            }
+            assert(tick == song->ticks);
+
+            setup(48000);
+            note(48, true);
+            int held = song->beats * 100;
+            double energy = 0;
+            for (int i = 0; i < held + 200; ++i) {
+                if (i == held) {
+                    note(48, false);
+                }
+                run();
+                if (scene == JoyToTheWorld && i == 460) {
+                    screen(controller, L"build/song.png");
+                }
+                for (int j = 0; j < block; ++j) {
+                    for (float x : {left[j], right[j]}) {
+                        assert(std::isfinite(x) && fabs(x) < 1);
+                        energy += x * x;
+                        pcm.push_back(short(x * 32767));
+                    }
+                }
+            }
+            assert(energy > 10);
+            stop();
+        }
+        assert(count == 8);
+        saveWav(pcm, "dist/OpenHarmonic-Songs.wav");
+        puts("PASS: 5 original slots, 8 song renders, melody timing and scene recall");
+    }
+
     void benchmarkWindow() {
         auto defaults = preset(0);
         for (int i = 0; i < Count; i++) {
@@ -466,6 +527,7 @@ struct TestHost {
 int main(int argc, char** argv) {
     testTree();
     testPlaying();
+    testSongClock();
     testVoices();
 
     auto dll = LoadLibraryA(argc > 1 ? argv[1] : "dist\\OpenHarmonic.vst3");
@@ -513,6 +575,7 @@ int main(int argc, char** argv) {
     host.renderExamples();
     host.switchWhilePlaying();
     host.testPolyphony();
+    host.renderSongs();
     if (argc > 1) {
         host.benchmarkWindow();
     }

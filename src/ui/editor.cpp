@@ -57,8 +57,8 @@ int Editor::hit(int x, int y) const {
         return Growth;
     }
     if (!follow && y >= 153 && y <= 453) {
-        int stage = int((x - treeLeft) / columnWidth + .5f);
-        if (stage >= 1 && stage <= 8 && std::abs(x - treeLeft - stage * columnWidth) < 10) {
+        int stage = int((x - firstColumn()) / columnWidth + .5f);
+        if (stage >= 1 && stage <= 8 && std::abs(x - firstColumn() - stage * columnWidth) < 10) {
             float distance = 9;
             int best = -1;
             for (int branch = 0; branch < branches; branch++) {
@@ -133,6 +133,19 @@ void Editor::menu(int id) {
         family(L"KEYS AND ORGANS", {Felt, Tines, Drawbars, Pipes}, true);
         family(L"BELLS AND MALLETS", {Prism, Celesta, Vibes, Marimba});
         family(L"PLUCKS AND BASS", {Silk, Nylon, Harp, Bass});
+    } else if (id == Patch) {
+        AppendMenuW(popup, MF_GRAYED, 0, L"HARMONIC TREES");
+        for (auto scene : {CathedralBloom, SolarFanfare, GlassOrchard, EventHorizon, SlowAurora}) {
+            item(scene);
+        }
+        AppendMenuW(popup, MF_GRAYED, 0, L"CHRISTMAS");
+        for (auto scene : {JoyToTheWorld, SilentNight, WeThreeKings, GoodKingWenceslas}) {
+            item(scene);
+        }
+        AppendMenuW(popup, MF_GRAYED, 0, L"CLASSICS");
+        for (auto scene : {FurElise, OdeToJoy, Entertainer, Twinkle}) {
+            item(scene);
+        }
     } else {
         for (int i = 0; i <= step(id); i++) {
             item(i);
@@ -194,8 +207,8 @@ void Editor::mouse(UINT msg, int x, int y) {
     }
 
     if (y >= 132 && y <= 157) {
-        int stage = int((x - treeLeft) / columnWidth + .5f);
-        if (stage > 0 && stage <= 8 && std::abs(x - treeLeft - stage * columnWidth) < 44) {
+        int stage = int((x - firstColumn()) / columnWidth + .5f);
+        if (stage > 0 && stage <= 8 && std::abs(x - firstColumn() - stage * columnWidth) < 44) {
             chooseChord(stage);
         }
         return;

@@ -4,10 +4,36 @@
 
 namespace oh {
 
-enum SceneId { CathedralBloom, SolarFanfare, GlassOrchard, EventHorizon, SlowAurora, scenes };
+// Projects store the scene as a fraction. The five original choices
+// still land on 0, one quarter, one half, three quarters and 1.
+enum SceneId {
+    CathedralBloom,
+    JoyToTheWorld,
+    SilentNight,
+    SolarFanfare,
+    WeThreeKings,
+    GoodKingWenceslas,
+    GlassOrchard,
+    FurElise,
+    OdeToJoy,
+    EventHorizon,
+    Entertainer,
+    Twinkle,
+    SlowAurora,
+    scenes
+};
 
-constexpr const wchar_t* titles[] = {L"Cathedral Bloom", L"Solar Fanfare", L"Glass Orchard",
-                                     L"Event Horizon", L"Slow Aurora"};
+constexpr const wchar_t* titles[] = {
+    L"Cathedral Bloom",     L"Joy to the World", L"Silent Night",   L"Solar Fanfare", L"We Three Kings",
+    L"Good King Wenceslas", L"Glass Orchard",    L"F\u00fcr Elise", L"Ode to Joy",    L"Event Horizon",
+    L"The Entertainer",     L"Twinkle Twinkle",  L"Slow Aurora"};
+
+constexpr bool isSong(int scene) {
+    return scene % 3 != 0;
+}
+
+static_assert(CathedralBloom == 0 && SolarFanfare == 3 && GlassOrchard == 6 && EventHorizon == 9 &&
+              SlowAurora == 12 && scenes == 13);
 
 inline bool isOriginalSound(int sound) {
     return sound % 5 == 0;

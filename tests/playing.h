@@ -12,9 +12,12 @@ static void testTree() {
             assert(x >= 0 && x <= 1);
         }
         for (int branch = 0; branch < branches; branch++) {
-            assert(path(values, branch, 0) == 0);
+            bool song = isSong(scene);
+            if (!song) {
+                assert(path(values, branch, 0) == 0);
+            }
             for (int stage = 1; stage <= stages; stage++) {
-                assert(std::abs(path(values, branch, stage / 8.f) -
+                assert(std::abs(path(values, branch, (stage - (song ? .5f : 0.f)) / stages) -
                                 pitch(values[node(stage, branch)])) < .001);
                 for (int root = 0; root < 12; root++) {
                     for (bool minor : {false, true}) {
@@ -27,6 +30,39 @@ static void testTree() {
             }
         }
     }
+}
+
+static void testSongClock() {
+    Synth synth;
+    Display display;
+    float left[240], right[240];
+    auto values = preset(OdeToJoy);
+    values[Clock] = .5f;
+    values[Length] = 0; // Two beats at 120 BPM take one second.
+    synth.reset(48000);
+    synth.start(48, 1, 0, 0);
+    auto play = [&](int blocks) {
+        for (int i = 0; i < blocks; ++i) {
+            synth.render(left, right, 240, values, display);
+        }
+    };
+    play(250);
+    assert(std::abs(display.position - .25f) < .001f);
+    values = preset(SilentNight);
+    play(1);
+    assert(display.position < .001f);
+    values[Clock] = 1;
+    values[Growth] = .75f;
+    play(60);
+    assert(std::abs(display.position - .75f) < .001f);
+    synth.stop(48, 0, 0);
+    float released = display.position;
+    values[Growth] = 0;
+    play(10);
+    assert(display.position == released);
+    play(200);
+    assert(display.active == 0);
+    puts("PASS: forward song repeat, held key change, wheel and release");
 }
 
 static void testPlaying() {
