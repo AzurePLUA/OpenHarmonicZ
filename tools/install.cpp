@@ -29,7 +29,7 @@ static bool extract(HINSTANCE app, int id, const std::wstring& path) {
 }
 
 int WINAPI wWinMain(HINSTANCE app, HINSTANCE, LPWSTR, int) {
-    const wchar_t* title = L"OpenHarmonic 0.4.0";
+    const wchar_t* title = L"OpenHarmonic 0.5.0";
     PWSTR raw = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFilesCommonX64, 0, nullptr, &raw))) {
         return 1;

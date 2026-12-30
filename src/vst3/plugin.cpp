@@ -108,7 +108,7 @@ static Result load(void* port, Stream* stream) {
         }
     }
     int scene = indexOf(Patch, state.values[Patch]);
-    if (state.tag == treeTag) {
+    if (state.tag == treeTag && scene <= SlowAurora) {
         if (auto song = songFor(scene)) {
             migrateSong(state.values, scene, *song);
         }
@@ -374,7 +374,7 @@ static Steinberg_IPluginFactory2Vtbl factoryTable{
         strcpy_s(c->name, "OpenHarmonic");
         strcpy_s(c->vendor, "OpenHarmonicZ");
         strcpy_s(c->subCategories, "Instrument|Synth");
-        strcpy_s(c->version, "0.4.0");
+        strcpy_s(c->version, "0.5.0");
         strcpy_s(c->sdkVersion, "VST 3.8.0");
         return ok;
     },

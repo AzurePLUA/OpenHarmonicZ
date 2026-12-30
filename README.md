@@ -20,7 +20,7 @@ No MIDI keyboard? Drag the thin bar under the piano to the spot you want to hear
 
 ## Songs
 
-I also added 8 songs to the same menu. Pick one and it'll switch over to **Song mode**.
+I also added 30 songs to the same menu. Pick one and it'll switch over to **Song mode**.
 
 The entire song is played through the same 12 voices. The tune comes from how the chords are laid out. Grab one of the top dots in **Joy to the World** and move it down a few notes. You just changed the tune.
 
@@ -35,6 +35,20 @@ Joy to the World, Silent Night, We Three Kings and Good King Wenceslas
 **Classics**
 
 Für Elise, Ode to Joy, The Entertainer and Twinkle Twinkle
+
+**Meme**
+
+Entry of the Gladiators, Can Can, The Blue Danube, William Tell Overture, Flight of the Bumblebee, The Barber of Seville, Nutcracker Trepak and Pop Goes the Weasel
+
+**Aura**
+
+Lacrimosa, Toccata in D Minor, Moonlight Sonata, Verdi Dies Irae, Hall of the Mountain King, Beethoven’s Fifth, Funeral March and Ride of the Valkyries
+
+I made six more for this one. +10000 Aura, Final Form, Locked In, Bro Ascended, Domain Expansion and Negative Aura.
+
+Want to see where all 12 voices went? Pick **Final Form**, **Bro Ascended** or **Domain Expansion**. Every chord has 12 separate dots. Try changing a chord by clicking its name above the tree. You can watch all 12 lines find their way to the new chord.
+
+![Final Form with twelve separate pitches in every chord](docs/FinalForm.png)
 
 These are short arrangements. Pick any of the 5 harmonic trees to go back to the original mode. Play a different key and the whole thing moves with you. You can change the instrument while you're holding the key down too.
 
@@ -71,14 +85,14 @@ You can also copy `OpenHarmonic.vst3` and `Steinberg-LICENSE.txt` from `dist` in
 
 The [editing guide](CONTRIBUTING.md) shows where the instruments, songs and interface live, how to change the sound of the marimba and how to test your changes.
 
-The build also makes three WAV files in `dist`. You can listen to the default preset, compare the 20 added instruments on the same note or play through all 8 songs without opening a DAW.
+The build puts five WAV files in `dist`. You can listen to the default preset, compare the 20 added instruments on the same note or play through all 30 songs without opening a DAW.
 
 If you find a bug, let me know which preset you were using, what you were playing and which DAW you're using.
 
 <details>
 <summary>Music and credits</summary>
 
-The instrument samples are synthesized from [the formulas in this repo](src/presets/instruments.h). The songs use public domain melodies.
+The instrument samples are synthesized from [the formulas in this repo](src/presets/instruments.h). The songs include six original progressions and arrangements of public domain tunes. Here are the [scores for Meme and Aura](docs/Scores.md).
 
 * Hollis Dann’s *Christmas Carols and Hymns* from 1910 includes [Joy to the World](https://hymnary.org/hymn/CCH1910B/7), [We Three Kings](https://hymnary.org/hymn/CCH1910B/11) and [Good King Wenceslas](https://hymnary.org/hymn/CCH1910B/14).
 * Franz Gruber’s [Silent Night](https://hymnary.org/hymn/HOoS1901/29) appears in the 1901 *Hymnal and Order of Service*.

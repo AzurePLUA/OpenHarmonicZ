@@ -20,7 +20,7 @@ static_assert(treeBytes == 456 && sizeof(State) == 2808);
 // offset to the new chords whose centers fall inside that slice.
 inline void migrateSong(Values& values, int scene, const Song& song) {
     using namespace tunes;
-    constexpr Chord backing[scenes][stages] = {
+    constexpr Chord backing[SlowAurora + 1][stages] = {
         {}, // Cathedral Bloom
         {C, C, F, C, C, C, G, C},
         {C, G, C, F, C, F, G, C},

@@ -520,18 +520,32 @@ struct TestHost {
         Stream stream{&streamTable};
         int count = 0;
         for (int scene = 0; scene < scenes; ++scene) {
+            if (scene == Gladiators || scene == Lacrimosa) {
+                saveWav(pcm, scene == Gladiators ? "dist/OpenHarmonic-Songs.wav"
+                                                 : "dist/OpenHarmonic-Meme.wav");
+                pcm.clear();
+            }
             auto values = preset(scene);
+            assert(indexOf(Patch, values[Patch]) == scene);
+            if (scene <= SlowAurora) {
+                assert(values[Patch] == scene / 12.f);
+            }
             for (int i = 0; i < Count; ++i) {
                 set(i, values[i]);
             }
             assert(component->lpVtbl->getState(component, &stream) == ok);
             assert(state.size() == (isSong(scene) ? 2808 : 456));
             set(Patch, 0);
+            // Erase the dots so a failed restore cannot pass by coincidence.
+            for (int id = Nodes; id < Count; ++id) {
+                set(id, 0);
+            }
             assert(component->lpVtbl->setState(component, &stream) == ok);
             auto recalled = controller->lpVtbl->getParamNormalized(controller, Patch);
             char16_t label[128]{};
             assert(controller->lpVtbl->getParamStringByValue(controller, Patch, recalled, label) == ok);
             assert(!memcmp(label, titles[scene], (wcslen(titles[scene]) + 1) * 2));
+            assert(recalled == values[Patch]);
             auto song = songFor(scene);
             if (!song) {
                 assert(recalled == (scene / 3) * .25);
@@ -544,10 +558,15 @@ struct TestHost {
                 assert(song->stageAt(song->center(i)) == i);
                 auto chord = song->chords[i - 1];
                 int mask = 0;
+                int previous = -25;
                 for (int branch = 0; branch < branches; ++branch) {
                     int id = node(i, branch);
                     int key = pitch(float(controller->lpVtbl->getParamNormalized(controller, id)));
                     assert(key == pitch(values[id]) && key <= chord.top);
+                    if (song->voicing == Voicing::Spread) {
+                        assert(key > previous);
+                        previous = key;
+                    }
                     mask |= 1 << ((key - chord.harmony.root + 36) % 12);
                 }
                 int third = chord.harmony.minor ? 3 : 4;
@@ -566,6 +585,16 @@ struct TestHost {
                 run();
                 if (scene == JoyToTheWorld && i == 460) {
                     screen(controller, L"build/song.png");
+                } else if (scene == MountainKing && i == 550) {
+                    screen(controller, L"build/aura.png");
+                } else if (scene == FinalForm && i == 440) {
+                    screen(controller, L"build/final-form.png");
+                } else if (scene == Ascended && i == 760) {
+                    screen(controller, L"build/ascended.png");
+                } else if (scene == DomainExpansion && i == 330) {
+                    screen(controller, L"build/domain.png");
+                } else if (scene == Bumblebee && i == 350) {
+                    screen(controller, L"build/meme.png");
                 }
                 for (int j = 0; j < block; ++j) {
                     for (float x : {left[j], right[j]}) {
@@ -578,9 +607,9 @@ struct TestHost {
             assert(energy > 10);
             stop();
         }
-        assert(count == 8);
-        saveWav(pcm, "dist/OpenHarmonic-Songs.wav");
-        puts("PASS: 5 original slots, 8 chord songs, voicings, timing and scene recall");
+        assert(count == 30);
+        saveWav(pcm, "dist/OpenHarmonic-Aura.wav");
+        puts("PASS: 13 legacy slots, 30 chord songs, voicings, timing and scene recall");
     }
 
     void benchmarkWindow(int scene) {
@@ -607,6 +636,7 @@ int main(int argc, char** argv) {
     testPlaying();
     testSongClock();
     testOnlyDotsPlay();
+    testSpreadChords();
     testVoices();
 
     auto dll = LoadLibraryA(argc > 1 ? argv[1] : "dist\\OpenHarmonic.vst3");

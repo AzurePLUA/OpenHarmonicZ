@@ -123,9 +123,16 @@ void Editor::chooseChord(int stage) {
     if (selection < 0) {
         return;
     }
+    auto song = songFor(indexOf(Patch, values[Patch]));
+    bool spread = song && song->voicing == Voicing::Spread;
+    Chord chord{selection % 12, selection >= 12};
+    int top = pitch(values[node(stage, branches - 1)]);
+    SongChord replacement{chord, spreadTop(chord, top), 1};
     for (int branch = 0; branch < branches; branch++) {
         int i = node(stage, branch);
-        float dest = normPitch(voiceChord(values, stage, branch, selection % 12, selection >= 12));
+        int note = spread ? songPitch(replacement, branch, Voicing::Spread)
+                          : voiceChord(values, stage, branch, chord.root, chord.minor);
+        float dest = normPitch(note);
         if (dest != values[i]) {
             plugin->change(i, dest);
         }
@@ -137,7 +144,7 @@ void Editor::menu(int id) {
     int selected = indexOf(id, plugin->params[id]);
     auto item = [&](int i) {
         wchar_t label[128];
-        format(id, float(i) / step(id), label);
+        format(id, id == Patch ? sceneValue(i) : float(i) / step(id), label);
         AppendMenuW(popup, MF_STRING | (selected == i ? MF_CHECKED : 0), i + 1, label);
     };
 
@@ -166,6 +173,14 @@ void Editor::menu(int id) {
         }
         AppendMenuW(popup, MF_GRAYED, 0, L"CLASSICS");
         for (auto scene : {FurElise, OdeToJoy, Entertainer, Twinkle}) {
+            item(scene);
+        }
+        AppendMenuW(popup, MF_GRAYED | MF_MENUBARBREAK, 0, L"MEME");
+        for (int scene = Gladiators; scene < Lacrimosa; ++scene) {
+            item(scene);
+        }
+        AppendMenuW(popup, MF_GRAYED | MF_MENUBARBREAK, 0, L"AURA");
+        for (int scene = Lacrimosa; scene < scenes; ++scene) {
             item(scene);
         }
     } else {

@@ -34,6 +34,41 @@ static void testTree() {
     }
 }
 
+static void testSpreadChords() {
+    for (auto scene : {FinalForm, Ascended, DomainExpansion}) {
+        auto values = preset(scene);
+        auto song = songFor(scene);
+        assert(song->voicing == Voicing::Spread);
+        for (int i = 0; i <= 1024; ++i) {
+            auto motion = motionAt(*song, i / 1024.f, values[Slide]);
+            float previous = -25;
+            for (int branch = 0; branch < branches; ++branch) {
+                float note = motion.pitchAt(values, branch);
+                assert(note > previous);
+                previous = note;
+            }
+        }
+    }
+    for (int root = 0; root < 12; ++root) {
+        for (bool minor : {false, true}) {
+            Chord chord{root, minor};
+            for (int target = -24; target <= 36; ++target) {
+                int top = spreadTop(chord, target);
+                int previous = -25;
+                for (int branch = 0; branch < branches; ++branch) {
+                    int note = songPitch({chord, top, 1}, branch, Voicing::Spread);
+                    assert(note > previous && note <= 31);
+                    int interval = (note - root + 36) % 12;
+                    assert(interval == 0 || interval == 7 || interval == (minor ? 3 : 4));
+                    previous = note;
+                }
+                assert(previous == top);
+            }
+        }
+    }
+    puts("PASS: 12 distinct pitches through every spread chord, glide and chord picker choice");
+}
+
 // Once the dots match, two different scores must sound identical.
 // This catches an extra player following the original tune behind our backs.
 static void testOnlyDotsPlay() {
@@ -41,7 +76,9 @@ static void testOnlyDotsPlay() {
         Synth synth;
         synth.reset(48000);
         Display display;
-        auto values = preset(scene);
+        // Give every song identical controls, then replace the chord under the wheel.
+        auto values = preset(Entertainer);
+        values[Patch] = sceneValue(scene);
         values[Clock] = 1;
         values[Growth] = 1;
         values[Instrument] = 0;
@@ -56,8 +93,12 @@ static void testOnlyDotsPlay() {
         return left;
     };
     auto notes = render(Entertainer, 7);
-    assert(notes == render(Twinkle, 7));
-    assert(notes != render(Entertainer, 9));
+    for (int scene = 0; scene < scenes; ++scene) {
+        if (isSong(scene)) {
+            assert(notes == render(scene, 7));
+            assert(notes != render(scene, 9));
+        }
+    }
     puts("PASS: song audio follows only the editable chord pitches");
 }
 

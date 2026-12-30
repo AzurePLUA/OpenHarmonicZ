@@ -4,9 +4,8 @@
 
 namespace oh {
 
-// Double the bass and the inner parts. Four voices share the top.
 // These are only the starting dots. The synth never sees the score.
-inline int songPitch(const SongChord& chord, int branch) {
+inline int songPitch(const SongChord& chord, int branch, Voicing voicing = Voicing::Doubled) {
     int root = chord.harmony.root;
     int third = chord.harmony.minor ? 3 : 4;
     int top = chord.top;
@@ -23,8 +22,34 @@ inline int songPitch(const SongChord& chord, int branch) {
         low = top - 7;
         high = low + third;
     }
+    if (voicing == Voicing::Spread) {
+        // Four octaves of the same inversion. Leave a little more air in the
+        // bass by dropping the bottom voice to the root when there's room.
+        int triad[] = {low, high, top};
+        int note = triad[branch % 3] - 12 * (3 - branch / 3);
+        return branch == 0 ? std::min(note, root - 24) : note;
+    }
+
+    // Double the bass and inner parts. Four voices share the top.
     int parts[] = {bass, top - 12, low, high, top, top};
     return parts[branch / 2];
+}
+
+// A chord picked in the editor should still give us twelve separate dots.
+// Stay near the original top note and leave space for eleven notes below it.
+inline int spreadTop(Chord chord, int target) {
+    int best = 0;
+    int distance = 100;
+    for (int note = 21; note <= 31; ++note) {
+        int interval = (note - chord.root) % 12;
+        if (interval == 0 || interval == 7 || interval == (chord.minor ? 3 : 4)) {
+            if (std::abs(note - target) < distance) {
+                best = note;
+                distance = std::abs(note - target);
+            }
+        }
+    }
+    return best;
 }
 
 inline int destination(const Values& values, int scene, int stage, int branch) {
@@ -68,7 +93,7 @@ inline int destination(const Values& values, int scene, int stage, int branch) {
     }
 
     if (auto song = songFor(scene)) {
-        return songPitch(song->chords[stage - 1], branch);
+        return songPitch(song->chords[stage - 1], branch, song->voicing);
     }
 
     const Chord* progression = bloom;
@@ -101,6 +126,40 @@ inline Values preset(int scene) {
         values[Length] = float(length - beats) / step(Length);
         values[Instrument] = song->sound / float(instruments - 1);
         values[Blend] = .96f;
+
+        switch (scene) {
+            case AuraBoost:
+                values[Slide] = .04f;
+                values[Radiance] = .88f;
+                values[Space] = .1f;
+                values[Blend] = .78f;
+                break;
+            case FinalForm:
+                values[Slide] = .23f;
+                values[Space] = .55f;
+                values[Width] = .9f;
+                break;
+            case LockedIn:
+                values[Slide] = .02f;
+                values[Space] = .06f;
+                values[Drift] = .06f;
+                break;
+            case Ascended:
+                values[Slide] = .52f;
+                values[Space] = .64f;
+                values[Width] = .94f;
+                break;
+            case DomainExpansion:
+                values[Slide] = .29f;
+                values[Drift] = .4f;
+                values[Blend] = .72f;
+                break;
+            case NegativeAura:
+                values[Slide] = .76f;
+                values[Drift] = .61f;
+                values[Radiance] = .35f;
+                break;
+        }
     } else {
         int original = scene / 3;
         std::copy_n(settings[original], Clock, values.begin());
@@ -109,7 +168,7 @@ inline Values preset(int scene) {
         values[Blend] = .7f;
     }
     values[Bend] = .5f;
-    values[Patch] = scene / float(scenes - 1);
+    values[Patch] = sceneValue(scene);
 
     // Build left to right. Each chord can see where the previous one landed.
     auto song = songFor(scene);

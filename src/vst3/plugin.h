@@ -79,7 +79,9 @@ struct Plugin {
         }
         float normalized = float(std::clamp(value, 0., 1.));
         int steps = step(id);
-        if (steps) {
+        if (id == Patch) {
+            normalized = sceneValue(indexOf(Patch, normalized));
+        } else if (steps) {
             normalized = indexOf(id, normalized) / float(steps);
         }
         params[id] = normalized;

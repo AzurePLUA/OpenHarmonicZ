@@ -20,20 +20,109 @@ enum SceneId {
     Entertainer,
     Twinkle,
     SlowAurora,
+    Gladiators,
+    CanCan,
+    BlueDanube,
+    WilliamTell,
+    Bumblebee,
+    Barber,
+    Trepak,
+    Weasel,
+    Lacrimosa,
+    Toccata,
+    Moonlight,
+    DiesIrae,
+    MountainKing,
+    Fifth,
+    FuneralMarch,
+    Valkyries,
+    AuraBoost,
+    FinalForm,
+    LockedIn,
+    Ascended,
+    DomainExpansion,
+    NegativeAura,
     scenes
 };
 
 constexpr const wchar_t* titles[] = {
-    L"Cathedral Bloom",     L"Joy to the World", L"Silent Night",   L"Solar Fanfare", L"We Three Kings",
-    L"Good King Wenceslas", L"Glass Orchard",    L"F\u00fcr Elise", L"Ode to Joy",    L"Event Horizon",
-    L"The Entertainer",     L"Twinkle Twinkle",  L"Slow Aurora"};
+    L"Cathedral Bloom",
+    L"Joy to the World",
+    L"Silent Night",
+    L"Solar Fanfare",
+    L"We Three Kings",
+    L"Good King Wenceslas",
+    L"Glass Orchard",
+    L"F\u00fcr Elise",
+    L"Ode to Joy",
+    L"Event Horizon",
+    L"The Entertainer",
+    L"Twinkle Twinkle",
+    L"Slow Aurora",
+    L"Entry of the Gladiators",
+    L"Can Can",
+    L"The Blue Danube",
+    L"William Tell Overture",
+    L"Flight of the Bumblebee",
+    L"The Barber of Seville",
+    L"Nutcracker Trepak",
+    L"Pop Goes the Weasel",
+    L"Lacrimosa",
+    L"Toccata in D Minor",
+    L"Moonlight Sonata",
+    L"Verdi Dies Irae",
+    L"Hall of the Mountain King",
+    L"Beethoven\u2019s Fifth",
+    L"Funeral March",
+    L"Ride of the Valkyries",
+    L"+10000 Aura",
+    L"Final Form",
+    L"Locked In",
+    L"Bro Ascended",
+    L"Domain Expansion",
+    L"Negative Aura",
+};
 
 constexpr bool isSong(int scene) {
-    return scene % 3 != 0;
+    return scene > SlowAurora || scene % 3 != 0;
 }
 
 static_assert(CathedralBloom == 0 && SolarFanfare == 3 && GlassOrchard == 6 && EventHorizon == 9 &&
-              SlowAurora == 12 && scenes == 13);
+              SlowAurora == 12);
+
+// The old bank used twelfths. Each row starts at one of those saved values.
+// Two new slots fit in each gap. The last two spare slots fall back to their
+// nearest neighbour and have no menu entry.
+// clang-format off
+constexpr SceneId sceneSlots[] = {
+    CathedralBloom,     Gladiators,       CanCan,
+    JoyToTheWorld,      BlueDanube,       WilliamTell,
+    SilentNight,        Bumblebee,        Barber,
+    SolarFanfare,       Trepak,           Weasel,
+    WeThreeKings,       Lacrimosa,        Toccata,
+    GoodKingWenceslas,  Moonlight,        DiesIrae,
+    GlassOrchard,       MountainKing,     Fifth,
+    FurElise,           FuneralMarch,     Valkyries,
+    OdeToJoy,           AuraBoost,        FinalForm,
+    EventHorizon,       LockedIn,         Ascended,
+    Entertainer,        DomainExpansion,  NegativeAura,
+    Twinkle,            Twinkle,          SlowAurora,
+    SlowAurora,
+};
+// clang-format on
+constexpr int sceneSteps = int(std::size(sceneSlots)) - 1;
+
+constexpr float sceneValue(int scene) {
+    if (scene <= SlowAurora) {
+        return scene / 12.f;
+    }
+    for (int slot = 0; slot < sceneSteps; ++slot) {
+        if (sceneSlots[slot] == scene) {
+            return float(slot) / sceneSteps;
+        }
+    }
+    return 0;
+}
 
 inline bool isOriginalSound(int sound) {
     return sound % 5 == 0;

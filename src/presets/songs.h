@@ -1,29 +1,15 @@
 #pragma once
 
 #include "catalog.h"
+#include "chords.h"
+#include "meme.h"
+#include "aura.h"
 #include <algorithm>
 #include <array>
 
 namespace oh {
 
-struct Chord {
-    int root;
-    bool minor;
-};
-
-struct SongChord {
-    Chord harmony;
-    int top;
-    int ticks;
-};
-
-// Each entry is a whole chord. The highest pitch picks its inversion.
-// Chord names are relative to C. Press another key and everything moves.
 namespace tunes {
-
-constexpr Chord C{0, false}, D{2, false}, Eb{3, false}, F{5, false}, G{7, false};
-constexpr Chord Ab{8, false}, Bb{10, false};
-constexpr Chord Cm{0, true}, Dm{2, true}, Fm{5, true}, Am{9, true};
 
 constexpr SongChord joy[] = {
     {C, 24, 4}, {G, 23, 3},  {Am, 21, 1}, {C, 19, 6},  {F, 17, 2}, {C, 16, 4}, {G, 14, 4}, {C, 12, 6},
@@ -146,11 +132,14 @@ constexpr SongChord twinkle[] = {
 
 constexpr int maxChords = 57; // This many columns fit in the saved song layout.
 
+enum class Voicing { Doubled, Spread };
+
 struct Song {
     const SongChord* chords;
     int count;
     Sound sound;
     int beats;
+    Voicing voicing;
     std::array<float, maxChords + 1> boundaries;
 
     // Stage numbers start at one, just like the dots in a regular tree.
@@ -164,9 +153,11 @@ struct Song {
     }
 };
 
-template <size_t N> constexpr Song arrange(const SongChord (&chords)[N], Sound sound, int beats) {
+template <size_t N>
+constexpr Song arrange(const SongChord (&chords)[N], Sound sound, int beats,
+                       Voicing voicing = Voicing::Doubled) {
     static_assert(N <= maxChords);
-    Song song{chords, int(N), sound, beats, {}};
+    Song song{chords, int(N), sound, beats, voicing, {}};
     int ticks = 0;
     for (int i = 0; i < int(N); ++i) {
         ticks += chords[i].ticks;
@@ -193,6 +184,28 @@ inline const Song* songFor(int scene) {
         arrange(tunes::entertainer, Felt, 16),
         arrange(tunes::twinkle, Silk, 24),
         {}, // Slow Aurora
+        arrange(tunes::gladiators, Trumpet, 16),
+        arrange(tunes::canCan, Drawbars, 16),
+        arrange(tunes::blueDanube, Atlas, 32),
+        arrange(tunes::williamTell, Golden, 16),
+        arrange(tunes::bumblebee, Viola, 12),
+        arrange(tunes::barber, Bassoon, 16),
+        arrange(tunes::trepak, Marimba, 16),
+        arrange(tunes::weasel, Celesta, 24),
+        arrange(tunes::lacrimosa, Vesper, 32),
+        arrange(tunes::toccata, Pipes, 24),
+        arrange(tunes::moonlight, Felt, 32),
+        arrange(tunes::diesIrae, Voices, 16),
+        arrange(tunes::mountainKing, Cello, 16),
+        arrange(tunes::fifth, Golden, 16),
+        arrange(tunes::funeralMarch, Pipes, 24),
+        arrange(tunes::valkyries, Horn, 24),
+        arrange(tunes::auraBoost, Tines, 16),
+        arrange(tunes::finalForm, Vesper, 32, Voicing::Spread),
+        arrange(tunes::lockedIn, Saw, 16),
+        arrange(tunes::ascended, Voices, 32, Voicing::Spread),
+        arrange(tunes::domainExpansion, Atlas, 24, Voicing::Spread),
+        arrange(tunes::negativeAura, Square, 16),
     };
     return isSong(scene) ? &songs[scene] : nullptr;
 }

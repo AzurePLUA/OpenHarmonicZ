@@ -65,7 +65,7 @@ inline int step(int id) {
         case Clock:
             return int(std::size(modes)) - 1;
         case Patch:
-            return scenes - 1;
+            return sceneSteps;
         case Pedal:
         case Playing:
             return 1;
@@ -77,7 +77,8 @@ inline int step(int id) {
 static_assert(std::size(labels) == Nodes && std::size(titles) == scenes);
 
 inline int indexOf(int id, float value) {
-    return int(value * step(id) + .5f);
+    int slot = int(value * step(id) + .5f);
+    return id == Patch ? sceneSlots[slot] : slot;
 }
 
 inline float normPitch(int semitones) {
