@@ -73,7 +73,7 @@ inline Values preset(int scene) {
     constexpr Sound sceneSounds[] = {Atlas, Golden, Prism, Velvet, Vesper};
     Values values{};
     std::copy_n(settings[scene], Clock, values.begin());
-    values[Clock] = scene == SlowAurora ? .5f : 0;
+    values[Clock] = scene == SlowAurora ? float(Cycle) / step(Clock) : 0;
     values[Instrument] = sceneSounds[scene] / float(instruments - 1);
     values[Blend] = .7f;
     values[Bend] = .5f;

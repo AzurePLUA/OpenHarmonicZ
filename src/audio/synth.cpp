@@ -170,10 +170,25 @@ void Synth::renderBranch(Oscillator& osc, float interval, float base, float posi
 
 void Synth::renderNote(Note& note, const Step& step, Stereo& mix) {
     int clockMode = indexOf(Clock, controls[Clock]);
-    note.position = advance(note.clock, clockMode, controls[Growth]);
-    note.clock += step.seconds * tempo / (60 * duration(controls[Length]));
-    if (note.clock >= 2) {
-        note.clock = clockMode == 1 ? note.clock - 2 : 1;
+    int beatsPerPass = duration(controls[Length]);
+    if (clockMode == Loop) {
+        // Let the last chord ring out instead of starting a new pass in the release.
+        if (!note.tail) {
+            note.position = advance(float(note.clock), Loop, controls[Growth]);
+            note.clock += double(step.count) * tempo / (60.0 * rate * beatsPerPass);
+            if (note.clock >= 1) {
+                note.clock -= std::floor(note.clock);
+            }
+        }
+    } else {
+        // Keep the original float timing so old projects render the same.
+        float clock = float(note.clock);
+        note.position = advance(clock, clockMode, controls[Growth]);
+        clock += step.seconds * tempo / (60 * beatsPerPass);
+        if (clock >= 2) {
+            clock = clockMode == Cycle ? clock - 2 : 1;
+        }
+        note.clock = clock;
     }
     note.baseKey += (note.key - note.baseKey) * step.glide;
 

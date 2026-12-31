@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cassert>
 #include <vector>
+#include <string>
 #include <chrono>
 #include <psapi.h>
 
@@ -71,7 +72,7 @@ static Steinberg_IBStreamVtbl streamTable{
     nullptr,
 };
 
-static void screen(Steinberg_Vst_IEditController* controller) {
+static void screen(Steinberg_Vst_IEditController* controller, const wchar_t* file = L"build/tree.png") {
     auto view = controller->lpVtbl->createView(controller, "editor");
     assert(view);
     RectI bounds;
@@ -90,7 +91,7 @@ static void screen(Steinberg_Vst_IEditController* controller) {
     CLSID png = {0x557cf406, 0x1a04, 0x11d3, {0x9a, 0x73, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e}};
     {
         Bitmap image(bitmap, nullptr);
-        assert(image.Save(L"build/tree.png", &png) == Ok);
+        assert(image.Save(file, &png) == Ok);
     }
     DeleteObject(bitmap);
     DeleteDC(memoryDC);
@@ -310,6 +311,64 @@ struct TestHost {
         puts("PASS: all instrument names, original selections and state recall");
     }
 
+    void checkClock() {
+        Stream stream{&streamTable};
+        Steinberg_Vst_ParameterInfo param{};
+        assert(controller->lpVtbl->getParameterInfo(controller, Clock, &param) == ok);
+        assert(param.stepCount == 3);
+        const char16_t* names[] = {u"Once", u"Loop", u"Cycle", u"Wheel"};
+        for (int i = 0; i < 4; ++i) {
+            set(Clock, i / 3.0);
+            assert(component->lpVtbl->getState(component, &stream) == ok);
+            assert(state.size() == 456);
+            set(Clock, 0);
+            assert(component->lpVtbl->setState(component, &stream) == ok);
+            double value = controller->lpVtbl->getParamNormalized(controller, Clock);
+            assert(std::abs(value - i / 3.0) < 1e-6);
+            char16_t label[128]{};
+            assert(controller->lpVtbl->getParamStringByValue(controller, Clock, value, label) == ok);
+            assert(std::u16string(label) == names[i]);
+        }
+
+        // Reopen a state with the old three choice clock.
+        float oldCycle = .5f;
+        memcpy(state.data() + sizeof(uint32_t) + Clock * sizeof(float), &oldCycle, sizeof(float));
+        assert(component->lpVtbl->setState(component, &stream) == ok);
+        assert(indexOf(Clock, float(controller->lpVtbl->getParamNormalized(controller, Clock))) ==
+               Cycle);
+        set(Clock, 0);
+        puts("PASS: all four clock labels, state recall and legacy Cycle");
+    }
+
+    void renderLoop() {
+        auto values = preset(SolarFanfare);
+        values[Clock] = float(Loop) / step(Clock);
+        values[Length] = .125f;
+        for (int i = 0; i < Count; ++i) {
+            set(i, values[i]);
+        }
+        std::vector<short> pcm;
+        setup(48000);
+        note(48, true);
+        for (int i = 0; i < 1400; ++i) {
+            if (i == 550) {
+                screen(controller, L"build/loop.png");
+            }
+            if (i == 1180) {
+                note(48, false);
+            }
+            run();
+            for (int j = 0; j < block; ++j) {
+                for (float sample : {left[j], right[j]}) {
+                    assert(std::isfinite(sample) && std::abs(sample) < 1);
+                    pcm.push_back(short(sample * 32767));
+                }
+            }
+        }
+        stop();
+        saveWav(pcm, "build/loop.wav");
+    }
+
     void renderDefault() {
         std::vector<short> pcm;
         setup(48000);
@@ -466,6 +525,7 @@ struct TestHost {
 int main(int argc, char** argv) {
     testTree();
     testPlaying();
+    testLoop();
     testVoices();
 
     auto dll = LoadLibraryA(argc > 1 ? argv[1] : "dist\\OpenHarmonic.vst3");
@@ -507,12 +567,14 @@ int main(int argc, char** argv) {
 
     TestHost host(component, processor, controller);
     host.checkRecall();
+    host.checkClock();
     host.checkEditor();
     host.renderDefault();
     host.testEachInstrument();
     host.renderExamples();
     host.switchWhilePlaying();
     host.testPolyphony();
+    host.renderLoop();
     if (argc > 1) {
         host.benchmarkWindow();
     }

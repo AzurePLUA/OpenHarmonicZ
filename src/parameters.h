@@ -50,7 +50,11 @@ constexpr const wchar_t* labels[] = {
     L"Growth",  L"Length", L"Glide",     L"Radiance",   L"Drift",     L"Width",
     L"Space",   L"Attack", L"Release",   L"Output",     L"Clock",     L"Pitch bend",
     L"Sustain", L"Scene",  L"Play mode", L"Instrument", L"Sample mix"};
-constexpr const wchar_t* modes[] = {L"Once", L"Cycle", L"Wheel"};
+
+// Old projects saved Cycle at .5. With three steps that rounds to slot 2.
+enum ClockMode { Once, Loop, Cycle, Wheel };
+
+constexpr const wchar_t* modes[] = {L"Once", L"Loop", L"Cycle", L"Wheel"};
 
 constexpr int beats[] = {2, 4, 8, 12, 16, 24, 32, 48, 64};
 

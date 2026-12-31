@@ -29,6 +29,47 @@ static void testTree() {
     }
 }
 
+static void testLoop() {
+    assert(advance(1, Loop, 0) == 0);
+    assert(advance(1.25f, Loop, 0) == .25f);
+    assert(advance(1.5f, Loop, .25f) == .625f);
+    assert(indexOf(Clock, preset(SlowAurora)[Clock]) == Cycle);
+
+    for (int rate : {44100, 48000, 96000}) {
+        Synth synth;
+        synth.reset(float(rate));
+        synth.tempo = 137;
+        auto values = preset(CathedralBloom);
+        values[Clock] = float(Loop) / step(Clock);
+        values[Length] = 0; // Two beats, deliberately not a whole number of blocks.
+        Display display;
+        float left[256], right[256];
+        synth.start(48, 1, 0, 0);
+
+        int wraps = 0;
+        float previous = 0;
+        double pass = rate * 120.0 / synth.tempo;
+        for (int frame = 0; frame < 5.95 * pass; frame += 256) {
+            synth.render(left, right, 256, values, display);
+            float position = display.position;
+            // The playhead reports the start of the last group of 16 samples.
+            double expected = std::fmod((frame + 240) / pass, 1.0);
+            assert(std::abs(position - expected) < .00001);
+            if (position < previous) {
+                ++wraps;
+            }
+            previous = position;
+        }
+        assert(wraps == 5);
+        synth.stop(48, 0, 0);
+        for (int i = 0; i < 30; ++i) {
+            synth.render(left, right, 256, values, display);
+            assert(display.position == previous);
+        }
+    }
+    puts("PASS: forward loops at 137 BPM, Growth, repeat timing and release");
+}
+
 static void testPlaying() {
     auto values = preset(0);
     Synth synth;
@@ -64,7 +105,7 @@ static void testPlaying() {
         run();
     }
     assert(display.active == 0);
-    assert(advance(1.25f, 1, 0) == .75f && advance(1.5f, 0, 0) == 1);
+    assert(advance(1.25f, Cycle, 0) == .75f && advance(1.5f, Once, 0) == 1);
     puts("PASS: stages, chord picker, legato return, wheel, sustain and release");
     for (float rate : {44100.f, 48000.f, 96000.f}) {
         synth.reset(rate);

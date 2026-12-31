@@ -360,7 +360,7 @@ static Steinberg_IPluginFactory2Vtbl factoryTable{
         strcpy_s(c->name, "OpenHarmonic");
         strcpy_s(c->vendor, "OpenHarmonicZ");
         strcpy_s(c->subCategories, "Instrument|Synth");
-        strcpy_s(c->version, "0.2.0");
+        strcpy_s(c->version, "0.2.1");
         strcpy_s(c->sdkVersion, "VST 3.8.0");
         return ok;
     },

@@ -17,7 +17,7 @@ Try **Event Horizon** and count five columns past **Unison**. Everybody meets th
 
 ### Playing it
 
-* **Once** travels to the last chord and stays there. **Cycle** goes there and back. **Wheel** puts you in charge of the playhead.
+* **Once** travels to the last chord and stays there. **Loop** plays forward and starts over every time it reaches the end. **Length** sets how many beats each pass takes. **Cycle** goes there and back. **Wheel** puts you in charge of the playhead.
 * **Length** sets the travel time in beats. **Glide** sets how much of each stage the voices spend moving. Turn it down for a longer wait and a quicker slide.
 * **Legato** keeps the clock running when you overlap notes. Lift the newer key and the old one takes over. **Poly** gives each key its own tree, up to eight at once.
 * **Follow** keeps the playhead in view. Switch back to **Full tree** to edit the dots.

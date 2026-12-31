@@ -17,10 +17,15 @@ inline float path(const Values& values, int branch, float time) {
 }
 
 inline float advance(float clock, int mode, float growth) {
-    if (mode == 2) {
+    if (mode == Wheel) {
         return growth;
     }
-    float progress = mode == 0 ? std::min(1.f, clock) : 1 - std::abs(1 - std::fmod(clock, 2.f));
+    float progress = std::min(1.f, clock);
+    if (mode == Cycle) {
+        progress = 1 - std::abs(1 - std::fmod(clock, 2.f));
+    } else if (mode == Loop) {
+        progress = clock - std::floor(clock);
+    }
     return progress + (1 - progress) * growth;
 }
 

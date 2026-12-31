@@ -14,7 +14,8 @@ struct Note {
     uint64_t order = 0; // Zero means this slot is free.
     bool down = false, tail = false;
     float velocity = 0, envelope = 0;
-    float clock = 0, position = 0;
+    double clock = 0;
+    float position = 0;
     float subPhase = 0, subIncrement = 0;
     float baseKey = 0;
     float age = 0, body = 1;
