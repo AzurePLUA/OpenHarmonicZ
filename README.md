@@ -1,6 +1,6 @@
 # OpenHarmonic
 
-OpenHarmonic is a VST3 instrument I made that lets you play an entire chord progression by holding down one key.
+OpenHarmonic is a VST3 instrument that lets you play an entire chord progression by holding down one key.
 
 This is **Cathedral Bloom** with just the D key held down.
 
