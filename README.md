@@ -1,6 +1,6 @@
 # OpenHarmonic
 
-Hold one key. Ascend. Play with twelve voices on the same note.
+Hold one key. Ascend.
 
 The lines on screen are the pitches the synth plays. Drag a dot and you change where that voice goes. Play a different key and the whole thing moves with you.
 
