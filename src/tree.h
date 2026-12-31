@@ -11,6 +11,18 @@ inline float path(const Values& values, int branch, float time) {
     int segment = std::min(stages - 1, int(position));
     float from = segment ? float(pitch(values[node(segment, branch)])) : 0.f;
     float to = float(pitch(values[node(segment + 1, branch)]));
+    if (indexOf(Patch, values[Patch]) == DeepNote) {
+        // Point sequence: the unison start (0) followed by the eight stage
+        // dots. Carry velocity through every point with Catmull-Rom so the
+        // whole rise reads as one continuous glissando, never stopping.
+        auto pt = [&](int s) { return s > 0 ? float(pitch(values[node(s, branch)])) : 0.f; };
+        float before = segment > 0 ? pt(segment - 1) : 2 * from - to;
+        float after = segment < stages - 1 ? pt(segment + 2) : 2 * to - from;
+        float t = position - segment;
+        float t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * from + (t3 - 2 * t2 + t) * .5f * (to - before) +
+               (-2 * t3 + 3 * t2) * to + (t3 - t2) * .5f * (after - from);
+    }
     float span = .09f + .91f * values[Slide];
     float progress = std::clamp((position - segment - 1 + span) / span, 0.f, 1.f);
     return from + (to - from) * progress * progress * (3 - 2 * progress);
