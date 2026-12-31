@@ -9,8 +9,6 @@ struct Oscillator {
 };
 
 struct Note {
-    double songClock = 0;
-    int songScene = -1;
     Oscillator oscillators[branches];
     int key = 0, id = 0, channel = 0;
     uint64_t order = 0; // Zero means this slot is free.

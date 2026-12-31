@@ -4,37 +4,9 @@
 
 namespace oh {
 
-// One pair of columns drives all twelve branches. Center the glide on
-// the beat and keep it short enough for the faster of the two chords.
-struct ChordMotion {
-    int from, to;
-    float amount;
-
-    float pitchAt(const Values& values, int branch) const {
-        float a = float(pitch(values[node(from, branch)]));
-        float b = float(pitch(values[node(to, branch)]));
-        return a + (b - a) * amount;
-    }
-};
-
-inline ChordMotion motionAt(const Song& song, float time, float glide) {
-    int stage = song.stageAt(time);
-    int from = time < song.center(stage) ? stage - 1 : stage;
-    if (from == 0 || from == song.count) {
-        return {stage, stage, 0};
-    }
-    const auto& ends = song.boundaries;
-    float beat = ends[from];
-    float span = std::min(beat - ends[from - 1], ends[from + 1] - beat) * (.04f + .96f * glide);
-    float x = std::clamp(.5f + (time - beat) / span, 0.f, 1.f);
-    return {from, from + 1, x * x * (3 - 2 * x)};
-}
-
+// A dot is a destination. Glide decides how late we leave the previous dot.
 // The keyboard, the drawn curves and the oscillators all take this route.
 inline float path(const Values& values, int branch, float time) {
-    if (auto song = songFor(indexOf(Patch, values[Patch]))) {
-        return motionAt(*song, time, values[Slide]).pitchAt(values, branch);
-    }
     float position = time * stages;
     int segment = std::min(stages - 1, int(position));
     float from = segment ? float(pitch(values[node(segment, branch)])) : 0.f;

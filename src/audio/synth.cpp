@@ -67,8 +67,7 @@ void Synth::readControls(const Values& target, bool audition) {
 
     // Switches and pitch destinations take effect at the block boundary.
     // Leave the continuous knobs alone here so they can glide into place.
-    int limit = isSong(indexOf(Patch, target[Patch])) ? Count : TreeCount;
-    for (int i = Clock; i < limit; i++) {
+    for (int i = Clock; i < Count; i++) {
         if (i != Bend && i != Blend) {
             controls[i] = target[i];
         }
@@ -171,60 +170,25 @@ void Synth::renderBranch(Oscillator& osc, float interval, float base, float posi
 
 void Synth::renderNote(Note& note, const Step& step, Stereo& mix) {
     int clockMode = indexOf(Clock, controls[Clock]);
-    int scene = indexOf(Patch, controls[Patch]);
-    auto song = songFor(scene);
-    if (song && note.songScene != scene) {
-        note.clock = 0;
-        note.songClock = 0;
-    }
-    note.songScene = scene;
-    // Let the current chord ring out when the key comes up.
-    if (song) {
-        if (!note.tail) {
-            auto& clock = note.songClock;
-            note.position = advance(float(clock), clockMode, controls[Growth]);
-            clock += step.count * double(tempo) / (rate * 60.0 * duration(controls[Length]));
-            if (clock >= 1) {
-                clock = clockMode == 1 ? clock - 1 : 1;
-            }
-        }
-    } else {
-        note.position = advance(note.clock, clockMode, controls[Growth]);
-        note.clock += step.seconds * tempo / (60 * duration(controls[Length]));
-        if (note.clock >= 2) {
-            note.clock = clockMode == 1 ? note.clock - 2 : 1;
-        }
+    note.position = advance(note.clock, clockMode, controls[Growth]);
+    note.clock += step.seconds * tempo / (60 * duration(controls[Length]));
+    if (note.clock >= 2) {
+        note.clock = clockMode == 1 ? note.clock - 2 : 1;
     }
     note.baseKey += (note.key - note.baseKey) * step.glide;
 
     const float base = 440.f * std::exp2((note.baseKey - 69 + controls[Bend] * 4 - 2) / 12.f) / rate;
     Stereo branchesMix;
-    ChordMotion motion{};
-    if (song) {
-        motion = motionAt(*song, note.position, controls[Slide]);
-    }
     float bass = 0;
     for (int branch = 0; branch < branches; branch++) {
-        float interval =
-            song ? motion.pitchAt(controls, branch) : path(controls, branch, note.position);
+        float interval = path(controls, branch, note.position);
         bass = std::min(bass, interval);
         renderBranch(note.oscillators[branch], interval, base, note.position, branch, step,
                      branchesMix);
     }
     note.subIncrement = std::min(.45f, base * std::exp2(bass / 12));
     float body = 1;
-    if (song) {
-        // A slight dip between chords makes repeated chords audible.
-        // All twelve oscillators keep running through the change.
-        int stage = song->stageAt(note.position);
-        float begin = song->boundaries[stage - 1];
-        float end = song->boundaries[stage];
-        float progress = (note.position - begin) / (end - begin);
-        float startGain = stage == 1 ? 1.f : std::min(1.f, progress * 10);
-        float endGain = stage == song->count ? 1.f : std::min(1.f, (1 - progress) * 6);
-        float pulse = .28f + .72f * std::min(startGain, endGain);
-        body = clockMode == 2 ? 1.f : pulse * (1 - .38f * progress);
-    } else if (step.shape.sustain != 1) {
+    if (step.shape.sustain != 1) {
         body -=
             controls[Blend] * (1 - step.shape.sustain) * (1 - std::exp(-note.age / step.shape.decay));
     }
@@ -234,7 +198,7 @@ void Synth::renderNote(Note& note, const Step& step, Stereo& mix) {
     for (int j = 0; j < step.count; j++) {
         note.envelope = note.tail ? note.envelope * step.releaseFactor
                                   : std::min(1.f, note.envelope + step.attackStep);
-        float sub = (song ? .42f : 1.55f) * sine(note.subPhase);
+        float sub = 1.55f * sine(note.subPhase);
         stepPhase(note.subPhase, note.subIncrement);
         float gain = .092f * note.velocity * note.envelope * note.body;
         mix.left[j] += (branchesMix.left[j] + sub) * gain;

@@ -44,11 +44,7 @@ struct Editor {
     ULONG_PTR token = 0;
     bool follow = false;
     int dragId = -1, startY = 0, hoverId = -1;
-    float initialValue = 0;
-    std::array<float, maxChords + 1> columns{};
-    int columnCount = 0;
-    float treeLeft = 46, treeWidth = 968;
-    void layout(const Song* song, float position);
+    float initialValue = 0, treeLeft = 46, columnWidth = 121;
     std::unique_ptr<Frame> frame;
     EditorState shown{};
     bool valid = false, dirty = false;
@@ -65,7 +61,6 @@ struct Editor {
     void paint(HDC dc, const RECT& rect, bool print = false);
     void render(const EditorState& state);
 
-    int columnAt(int x, float radius) const;
     int hit(int x, int y) const;
     void beginDrag(int x, int y, bool reset);
     void movePointer(int x, int y);

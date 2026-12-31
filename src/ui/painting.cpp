@@ -70,13 +70,12 @@ static void drawHeader(Canvas& canvas, const EditorState& state, int root, int s
                             17.f + branch * 8);
     }
     canvas.text(L"OpenHarmonic", 159, 31, 23, white, true);
-    bool song = isSong(indexOf(Patch, values[Patch]));
-    canvas.text(song ? L"S O N G    M O D E" : L"H A R M O N I C    T R E E", 149, 54, 10, muted, true);
+    canvas.text(L"H A R M O N I C    T R E E", 149, 54, 10, muted, true);
     canvas.button(310, 16, 206, titles[indexOf(Patch, values[Patch])]);
     canvas.button(526, 16, 198, sounds[indexOf(Instrument, values[Instrument])]);
     canvas.button(739, 16, 95, values[Playing] > .5f ? L"Poly" : L"Legato");
     canvas.button(844, 16, 89, modes[indexOf(Clock, values[Clock])], true);
-    canvas.button(943, 16, 92, follow ? L"Follow" : (song ? L"Full song" : L"Full tree"), follow);
+    canvas.button(943, 16, 92, follow ? L"Follow" : L"Full tree", follow);
     canvas.text(chord(values, stage, root).c_str(), 530, 83, 37, white, true);
     canvas.text(chord(values, stage, root, true).c_str(), 530, 115, 14, muted, true);
     wchar_t label[100];
@@ -90,13 +89,11 @@ static void drawHeader(Canvas& canvas, const EditorState& state, int root, int s
 
 struct Timeline {
     int root, stage;
-    float position, cursor, treeLeft, width;
-    const std::array<float, maxChords + 1>& columns;
-    int count;
+    float position, cursor, treeLeft, columnWidth;
 };
 
 static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& timeline, int* keys) {
-    const auto& [root, stage, position, cursor, treeLeft, width, columns, count] = timeline;
+    const auto& [root, stage, position, cursor, treeLeft, columnWidth] = timeline;
     wchar_t label[100];
     auto& graphics = canvas.graphics;
     const auto& values = state.values;
@@ -104,65 +101,35 @@ static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& t
     bool follow = state.follow;
     int hoverId = state.hoverId, dragId = state.dragId;
     graphics.SetClip(RectF(18, 130, 1024, 328));
-    auto song = songFor(indexOf(Patch, values[Patch]));
-    int hotColumn = hoverId >= Nodes ? 1 + (hoverId - Nodes) / branches : stage;
-    if (hotColumn > count) {
-        hotColumn = stage;
-    }
-    float lastLabel = -100;
-    for (int i = song ? 1 : 0; i <= count; i++) {
-        float x = columns[i];
+    for (int i = 0; i <= 8; i++) {
+        float x = treeLeft + i * columnWidth;
         if (x < 18 || x > 1040) {
             continue;
         }
-        if (song) {
-            bool hot = i == hotColumn;
-            canvas.stroke(x, 162, x, 455, hot ? 0x55c0c5e3 : 0x13c0c5e3);
-            if (!hot && (x - lastLabel < 34 || std::abs(x - columns[hotColumn]) < 34)) {
-                continue;
-            }
-            lastLabel = x;
-            auto name = chord(values, i, root);
-            if (name.size() > 3) {
-                name = std::to_wstring(i);
-            }
-            canvas.text(name.c_str(), x, 146, 12, hot ? white : muted, true);
-        } else {
-            canvas.stroke(x, 162, x, 455, 0x23c0c5e3);
-            canvas.text(chord(values, i, root).c_str(), x, 146, 13, stage == i ? white : muted, true);
-        }
+        canvas.stroke(x, 162, x, 455, 0x23c0c5e3);
+        canvas.text(chord(values, i, root).c_str(), x, 146, 13, stage == i ? white : muted, true);
     }
     for (int i = -24; i <= 36; i += 12) {
         canvas.stroke(25, pitchY(float(i)), 1035, pitchY(float(i)), 0x0dd5d9ff);
     }
     // Draw future and elapsed pitch curves separately around the cursor.
-    const int resolution = song ? 1024 : 256;
-    const int first = std::clamp(int((8 - treeLeft) * resolution / width), 0, resolution);
-    const int last = std::clamp(int((1052 - treeLeft) * resolution / width) + 1, first, resolution);
-    const int at = std::clamp(int(position * resolution), first, last);
-    ChordMotion motions[1025];
-    if (song) {
-        for (int j = first; j <= last; ++j) {
-            motions[j] = motionAt(*song, j / float(resolution), values[Slide]);
-        }
-    }
+    const int first = std::clamp(int((8 - treeLeft) * 32 / columnWidth), 0, 256);
+    const int last = std::clamp(int((1052 - treeLeft) * 32 / columnWidth) + 1, first, 256);
+    const int at = std::clamp(int(position * 256), first, last);
     for (int branch = 0; branch < branches; branch++) {
         DWORD color = colors[branch];
-        PointF points[1025];
+        PointF points[257];
         // Keep the cursor split and both ends of each horizontal run.
-        int pointCount = 0, split = 0;
+        int count = 0, split = 0;
         for (int j = first; j <= last; j++) {
-            float interval =
-                song ? motions[j].pitchAt(values, branch) : path(values, branch, j / 256.f);
-            float y = pitchY(interval);
-            if (j != at + 1 && pointCount >= 2 && points[pointCount - 1].Y == y &&
-                points[pointCount - 2].Y == y) {
-                --pointCount;
+            float y = pitchY(path(values, branch, j / 256.f));
+            if (j != at + 1 && count >= 2 && points[count - 1].Y == y && points[count - 2].Y == y) {
+                --count;
             }
             if (j == at) {
-                split = pointCount;
+                split = count;
             }
-            points[pointCount++] = {treeLeft + j * width / resolution, y};
+            points[count++] = {treeLeft + j * columnWidth / 32, y};
         }
         auto trace = [&](int from, int to, int opacity, float width) {
             if (to <= from) {
@@ -172,16 +139,16 @@ static void drawTree(Canvas& canvas, const EditorState& state, const Timeline& t
             pen.SetLineJoin(LineJoinRound);
             graphics.DrawLines(&pen, points + from, to - from + 1);
         };
-        trace(split, pointCount - 1, live ? 88 : 177, 1.6f);
+        trace(split, count - 1, live ? 88 : 177, 1.6f);
         trace(0, split, 22, 9);
         trace(0, split, 49, 4);
         trace(0, split, 253, 2.1f);
         if (!follow) {
-            for (int column = 1; column <= count; column++) {
+            for (int column = 1; column <= 8; column++) {
                 int id = node(column, branch);
-                float x = columns[column], y = pitchY(float(pitch(values[id])));
+                float x = treeLeft + column * columnWidth, y = pitchY(float(pitch(values[id])));
                 bool hot = hoverId == id || dragId == id;
-                canvas.dot(x, y, hot ? 6.f : (song ? 2.4f : 3.3f), hot ? white : color);
+                canvas.dot(x, y, hot ? 6.f : 3.3f, hot ? white : color);
                 if (hot) {
                     swprintf_s(label, L"%+d", pitch(values[id]));
                     canvas.text(label, x - 18, y - 12, 13, white, true);
@@ -243,19 +210,10 @@ static void drawStatus(Canvas& canvas, const EditorState& state, float position,
     canvas.fill(26, 533, 1008 * position, 2, accent);
     canvas.dot(26 + 1008 * position, 534, 4, accent);
     canvas.text(L"CC1   /   GROWTH", 82, 553, 10, mint, true);
-    if (auto song = songFor(indexOf(Patch, state.values[Patch]))) {
-        canvas.text(follow ? L"Follow playhead    ·    Switch to Full song to edit"
-                           : L"Drag a dot to retune    ·    Shift to split    ·    Click above a chord "
-                             L"to change it",
-                    530, 553, 12, muted);
-        swprintf_s(label, L"%d / %d     ·     %d active", stage, song->count, state.active);
-    } else {
-        canvas.text(follow
-                        ? L"Follow playhead    ·    Switch to Full tree to edit"
-                        : L"Drag a dot to retune   ·   Shift-drag to split   ·   Right-click to reset",
-                    530, 553, 12, muted);
-        swprintf_s(label, L"%d / 9     ·     %d active", stage + 1, state.active);
-    }
+    canvas.text(follow ? L"Follow playhead    ·    Switch to Full tree to edit"
+                       : L"Drag a dot to retune   ·   Shift-drag to split   ·   Right-click to reset",
+                530, 553, 12, muted);
+    swprintf_s(label, L"%d / 9     ·     %d active", stage + 1, state.active);
     canvas.text(label, 964, 553, 12, muted);
 }
 
@@ -293,10 +251,6 @@ void Editor::render(const EditorState& state) {
         position = values[Growth];
     }
     int stage = std::clamp(int(position * 8 + .045f + values[Slide] * .455f), 0, 8);
-    auto song = songFor(indexOf(Patch, values[Patch]));
-    if (song) {
-        stage = song->stageAt(position);
-    }
     DWORD accent = colors[(pitchClass(root) + stage * 3) % branches];
     frame->background(accent);
     Bitmap image(editorWidth, editorHeight, editorWidth * 4, PixelFormat32bppPARGB, (BYTE*)frame->bits);
@@ -304,11 +258,13 @@ void Editor::render(const EditorState& state) {
     graphics.SetSmoothingMode(SmoothingModeAntiAlias);
     graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     Canvas canvas(graphics);
-    layout(song, position);
-    float cursor = treeLeft + position * treeWidth;
+    columnWidth = follow ? 235.f : 121.f;
+    treeLeft = follow ? 380 - 8 * position * columnWidth : 46;
+    float cursor = treeLeft + position * 8 * columnWidth;
+
     int keys[128];
     drawHeader(canvas, state, root, stage);
-    Timeline timeline{root, stage, position, cursor, treeLeft, treeWidth, columns, columnCount};
+    Timeline timeline{root, stage, position, cursor, treeLeft, columnWidth};
     drawTree(canvas, state, timeline, keys);
     drawKeyboard(canvas, root, keys);
     drawStatus(canvas, state, position, stage, accent);

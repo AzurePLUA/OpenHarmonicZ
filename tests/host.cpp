@@ -49,25 +49,19 @@ static void note(int pitch, bool down, int offset = 0) {
 }
 
 static std::vector<unsigned char> state;
-static size_t readOffset = 0;
 static Steinberg_IBStreamVtbl streamTable{
     nullptr,
     nullptr,
     nullptr,
     [](void*, void* data, int n, int* size) {
-        if (readOffset + n > state.size()) {
+        if (int(state.size()) != n) {
             return no;
         }
-        memcpy(data, state.data() + readOffset, n);
-        readOffset += n;
-        if (readOffset == state.size()) {
-            readOffset = 0;
-        }
+        memcpy(data, state.data(), n);
         *size = n;
         return ok;
     },
     [](void*, void* data, int n, int* size) {
-        readOffset = 0;
         state.resize(n);
         memcpy(state.data(), data, n);
         *size = n;
@@ -77,7 +71,7 @@ static Steinberg_IBStreamVtbl streamTable{
     nullptr,
 };
 
-static void screen(Steinberg_Vst_IEditController* controller, const wchar_t* path = L"build/tree.png") {
+static void screen(Steinberg_Vst_IEditController* controller) {
     auto view = controller->lpVtbl->createView(controller, "editor");
     assert(view);
     RectI bounds;
@@ -96,7 +90,7 @@ static void screen(Steinberg_Vst_IEditController* controller, const wchar_t* pat
     CLSID png = {0x557cf406, 0x1a04, 0x11d3, {0x9a, 0x73, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e}};
     {
         Bitmap image(bitmap, nullptr);
-        assert(image.Save(path, &png) == Ok);
+        assert(image.Save(L"build/tree.png", &png) == Ok);
     }
     DeleteObject(bitmap);
     DeleteDC(memoryDC);
@@ -268,38 +262,6 @@ struct TestHost {
         SendMessage(panel, WM_RBUTTONDOWN, 0, MAKELPARAM(167, 372));
         assert(pitch(float(value(bass))) == -12);
 
-        // The last chord is well beyond the original eight columns.
-        auto select = [&](int scene) {
-            auto values = preset(scene);
-            for (int i = 0; i < Count; ++i) {
-                set(i, values[i]);
-            }
-        };
-        select(JoyToTheWorld);
-        HDC dc = GetDC(panel);
-        SendMessage(panel, WM_PRINTCLIENT, WPARAM(dc), PRF_CLIENT);
-        ReleaseDC(panel, dc);
-        auto song = songFor(JoyToTheWorld);
-        int x = int(std::round(46 + 968 * song->center(song->count)));
-        int last = node(song->count, branches - 1);
-        assert(pitch(float(value(last))) == 12);
-        SendMessage(panel, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, 260));
-        SendMessage(panel, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, 250));
-        SendMessage(panel, WM_LBUTTONUP, 0, MAKELPARAM(x, 250));
-        assert(pitch(float(value(last))) == 14);
-
-        Stream stream{&streamTable};
-        assert(component->lpVtbl->getState(component, &stream) == ok);
-        select(CathedralBloom);
-        assert(component->lpVtbl->setState(component, &stream) == ok);
-        assert(pitch(float(value(last))) == 14);
-        SendMessage(panel, WM_RBUTTONDOWN, 0, MAKELPARAM(x, 250));
-        assert(pitch(float(value(last))) == 12);
-        select(CathedralBloom);
-        state.pop_back();
-        assert(component->lpVtbl->setState(component, &stream) != ok);
-        assert(value(Patch) == 0);
-        puts("PASS: edit, reload and reset chord 57, reject truncated state");
         assert(view->lpVtbl->removed(view) == ok);
         view->lpVtbl->release(view);
         DestroyWindow(parent);
@@ -346,39 +308,6 @@ struct TestHost {
         }
         set(Instrument, 0);
         puts("PASS: all instrument names, original selections and state recall");
-    }
-
-    void checkOldSong() {
-        // Joy to the World in version 0.3 had eight backing columns.
-        // Move the last bass dot up a tone in the old project.
-        auto values = preset(JoyToTheWorld);
-        int roots[] = {0, 0, 5, 0, 0, 0, -5, 0};
-        for (int stage = 1; stage <= stages; ++stage) {
-            int root = roots[stage - 1];
-            int parts[] = {root - 12, root - 5, root, root + 4};
-            for (int branch = 0; branch < branches; ++branch) {
-                values[node(stage, branch)] = normPitch(parts[branch / 3]);
-            }
-        }
-        values[node(8, 0)] = normPitch(-10);
-        state.resize(456);
-        uint32_t tag = 0x314D484F;
-        memcpy(state.data(), &tag, sizeof tag);
-        memcpy(state.data() + sizeof tag, values.data(), TreeCount * sizeof(float));
-        readOffset = 0;
-        Stream stream{&streamTable};
-        assert(component->lpVtbl->setState(component, &stream) == ok);
-        auto expected = preset(JoyToTheWorld);
-        auto song = songFor(JoyToTheWorld);
-        for (int stage = 1; stage <= song->count; ++stage) {
-            for (int branch = 0; branch < branches; ++branch) {
-                int id = node(stage, branch);
-                int offset = branch == 0 && song->center(stage) >= .875f ? 2 : 0;
-                auto value = controller->lpVtbl->getParamNormalized(controller, id);
-                assert(pitch(float(value)) == pitch(expected[id]) + offset);
-            }
-        }
-        puts("PASS: migrated version 0.3 backing edits to the matching chords");
     }
 
     void renderDefault() {
@@ -515,105 +444,8 @@ struct TestHost {
         stop();
     }
 
-    void renderSongs() {
-        std::vector<short> pcm;
-        Stream stream{&streamTable};
-        int count = 0;
-        for (int scene = 0; scene < scenes; ++scene) {
-            if (scene == Gladiators || scene == Lacrimosa) {
-                saveWav(pcm, scene == Gladiators ? "dist/OpenHarmonic-Songs.wav"
-                                                 : "dist/OpenHarmonic-Meme.wav");
-                pcm.clear();
-            }
-            auto values = preset(scene);
-            assert(indexOf(Patch, values[Patch]) == scene);
-            if (scene <= SlowAurora) {
-                assert(values[Patch] == scene / 12.f);
-            }
-            for (int i = 0; i < Count; ++i) {
-                set(i, values[i]);
-            }
-            assert(component->lpVtbl->getState(component, &stream) == ok);
-            assert(state.size() == (isSong(scene) ? 2808 : 456));
-            set(Patch, 0);
-            // Erase the dots so a failed restore cannot pass by coincidence.
-            for (int id = Nodes; id < Count; ++id) {
-                set(id, 0);
-            }
-            assert(component->lpVtbl->setState(component, &stream) == ok);
-            auto recalled = controller->lpVtbl->getParamNormalized(controller, Patch);
-            char16_t label[128]{};
-            assert(controller->lpVtbl->getParamStringByValue(controller, Patch, recalled, label) == ok);
-            assert(!memcmp(label, titles[scene], (wcslen(titles[scene]) + 1) * 2));
-            assert(recalled == values[Patch]);
-            auto song = songFor(scene);
-            if (!song) {
-                assert(recalled == (scene / 3) * .25);
-                continue;
-            }
-            ++count;
-            assert(duration(values[Length]) == song->beats);
-            assert(song->stageAt(0) == 1 && song->stageAt(1) == song->count);
-            for (int i = 1; i <= song->count; ++i) {
-                assert(song->stageAt(song->center(i)) == i);
-                auto chord = song->chords[i - 1];
-                int mask = 0;
-                int previous = -25;
-                for (int branch = 0; branch < branches; ++branch) {
-                    int id = node(i, branch);
-                    int key = pitch(float(controller->lpVtbl->getParamNormalized(controller, id)));
-                    assert(key == pitch(values[id]) && key <= chord.top);
-                    if (song->voicing == Voicing::Spread) {
-                        assert(key > previous);
-                        previous = key;
-                    }
-                    mask |= 1 << ((key - chord.harmony.root + 36) % 12);
-                }
-                int third = chord.harmony.minor ? 3 : 4;
-                assert(mask == (1 | (1 << third) | (1 << 7)));
-                assert(pitch(values[node(i, branches - 1)]) == chord.top);
-            }
-
-            setup(48000);
-            note(48, true);
-            int held = song->beats * 100;
-            double energy = 0;
-            for (int i = 0; i < held + 200; ++i) {
-                if (i == held) {
-                    note(48, false);
-                }
-                run();
-                if (scene == JoyToTheWorld && i == 460) {
-                    screen(controller, L"build/song.png");
-                } else if (scene == MountainKing && i == 550) {
-                    screen(controller, L"build/aura.png");
-                } else if (scene == FinalForm && i == 440) {
-                    screen(controller, L"build/final-form.png");
-                } else if (scene == Ascended && i == 760) {
-                    screen(controller, L"build/ascended.png");
-                } else if (scene == DomainExpansion && i == 330) {
-                    screen(controller, L"build/domain.png");
-                } else if (scene == Bumblebee && i == 350) {
-                    screen(controller, L"build/meme.png");
-                }
-                for (int j = 0; j < block; ++j) {
-                    for (float x : {left[j], right[j]}) {
-                        assert(std::isfinite(x) && fabs(x) < 1);
-                        energy += x * x;
-                        pcm.push_back(short(x * 32767));
-                    }
-                }
-            }
-            assert(energy > 10);
-            stop();
-        }
-        assert(count == 30);
-        saveWav(pcm, "dist/OpenHarmonic-Aura.wav");
-        puts("PASS: 13 legacy slots, 30 chord songs, voicings, timing and scene recall");
-    }
-
-    void benchmarkWindow(int scene) {
-        auto defaults = preset(scene);
+    void benchmarkWindow() {
+        auto defaults = preset(0);
         for (int i = 0; i < Count; i++) {
             set(i, defaults[i]);
         }
@@ -634,9 +466,6 @@ struct TestHost {
 int main(int argc, char** argv) {
     testTree();
     testPlaying();
-    testSongClock();
-    testOnlyDotsPlay();
-    testSpreadChords();
     testVoices();
 
     auto dll = LoadLibraryA(argc > 1 ? argv[1] : "dist\\OpenHarmonic.vst3");
@@ -669,7 +498,7 @@ int main(int argc, char** argv) {
     query(Steinberg_Vst_IMidiMapping_iid, &midi);
 
     assert(same(info.cid, classId));
-    assert(controller->lpVtbl->getParameterCount(controller) == Count);
+    assert(controller->lpVtbl->getParameterCount(controller) == 113);
 
     uint32_t id;
     assert(midi->lpVtbl->getMidiControllerAssignment(midi, 0, 0, 1, &id) == ok && id == Growth);
@@ -684,11 +513,8 @@ int main(int argc, char** argv) {
     host.renderExamples();
     host.switchWhilePlaying();
     host.testPolyphony();
-    host.checkOldSong();
-    host.renderSongs();
     if (argc > 1) {
-        host.benchmarkWindow(CathedralBloom);
-        host.benchmarkWindow(JoyToTheWorld);
+        host.benchmarkWindow();
     }
 
     midi->lpVtbl->release(midi);
