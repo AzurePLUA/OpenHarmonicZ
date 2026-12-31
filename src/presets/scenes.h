@@ -30,6 +30,24 @@ inline int destination(const Values& values, int scene, int stage, int branch) {
         {-24, -12, -5, 0, 0, 2, 3, 7, 12, 14, 19, 24},  // Stage 8
     };
 
+    // The THX-style Deep Note. A cluster wanders above the key, then every
+    // voice is handed a final pitch and goes scooting off: bass sinks, tenors
+    // rise, and the last chord stacks roots and fifths with the third alone
+    // on top. Dots accelerate toward each landing, like the original ramps.
+    static constexpr int deepNote[stages][branches] = {
+        {5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},      // Stage 1: the cluster forms
+        {3, 8, 5, 12, 7, 15, 9, 4, 17, 11, 6, 13},        // Stage 2: random wander
+        {1, 7, 4, 11, 7, 14, 9, 4, 16, 11, 6, 13},        // Stage 3: pitches assigned
+        {-2, 5, 2, 10, 6, 12, 9, 5, 15, 12, 7, 15},       // Stage 4: the scoot begins
+        {-6, 1, -1, 8, 5, 10, 8, 5, 14, 13, 9, 17},       // Stage 5: rising and falling
+        {-11, -2, -4, 6, 3, 7, 8, 6, 13, 15, 12, 20},     // Stage 6: one voice at a time
+        {-17, -7, -8, 3, 2, 4, 7, 6, 12, 16, 16, 23},     // Stage 7: the chord tightens
+        {-24, -12, -12, 0, 0, 0, 7, 7, 12, 19, 24, 28},   // Stage 8: the big chord
+    };
+
+    if (scene == DeepNote) {
+        return deepNote[stage - 1][branch];
+    }
     if (scene == GlassOrchard || scene == EventHorizon) {
         int note = tree[stage - 1][branch];
         int pitchClass = (note + 24) % 12;
@@ -67,10 +85,12 @@ inline Values preset(int scene) {
         {0, .25f, .33f, .87f, .32f, .78f, .32f, .08f, .33f, .65f},
         {0, .50f, .77f, .28f, .19f, .96f, .68f, .35f, .72f, .70f},
         {0, .75f, .91f, .73f, .69f, .82f, .63f, .41f, .56f, .63f},
+        // Deep Note: a long swell, a continuous glide and a shimmering chord.
+        {0, .625f, .90f, .78f, .34f, .52f, .38f, .70f, .50f, .68f},
         {0, .75f, .98f, .42f, .47f, .94f, .70f, .52f, .77f, .68f},
     };
 
-    constexpr Sound sceneSounds[] = {Atlas, Golden, Prism, Velvet, Vesper};
+    constexpr Sound sceneSounds[] = {Atlas, Golden, Prism, Velvet, Golden, Vesper};
     Values values{};
     std::copy_n(settings[scene], Clock, values.begin());
     values[Clock] = scene == SlowAurora ? float(Cycle) / step(Clock) : 0;
@@ -87,6 +107,23 @@ inline Values preset(int scene) {
         }
     }
     return values;
+}
+
+// Projects saved with five scenes stored the scene knob on a k/4 grid. The
+// Deep Note moves the grid to k/5, so only the three old midpoints shift.
+// The endpoints already agree: 0 is Cathedral Bloom and 1 is still the last
+// scene, because the new one was inserted before Slow Aurora on purpose.
+inline float migratePatch(float value) {
+    if (std::abs(value - .25f) < 1e-4f) {
+        return 1.f / float(scenes - 1);
+    }
+    if (std::abs(value - .5f) < 1e-4f) {
+        return 2.f / float(scenes - 1);
+    }
+    if (std::abs(value - .75f) < 1e-4f) {
+        return 3.f / float(scenes - 1);
+    }
+    return value;
 }
 
 } // namespace oh

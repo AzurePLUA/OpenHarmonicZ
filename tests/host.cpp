@@ -337,7 +337,22 @@ struct TestHost {
         assert(indexOf(Clock, float(controller->lpVtbl->getParamNormalized(controller, Clock))) ==
                Cycle);
         set(Clock, 0);
-        puts("PASS: all four clock labels, state recall and legacy Cycle");
+
+        // Reopen states from the five-scene era. Their midpoints sat on a
+        // k/4 grid; the Deep Note scene moved the grid to k/5.
+        const float oldPatch[] = {.25f, .5f, .75f};
+        const int oldScene[] = {SolarFanfare, GlassOrchard, EventHorizon};
+        for (int i = 0; i < 3; i++) {
+            set(Patch, float(oldScene[i]) / float(scenes - 1));
+            assert(component->lpVtbl->getState(component, &stream) == ok);
+            memcpy(state.data() + sizeof(uint32_t) + Patch * sizeof(float), &oldPatch[i],
+                   sizeof(float));
+            assert(component->lpVtbl->setState(component, &stream) == ok);
+            assert(indexOf(Patch, float(controller->lpVtbl->getParamNormalized(controller, Patch))) ==
+                   oldScene[i]);
+        }
+        set(Patch, 0);
+        puts("PASS: all four clock labels, state recall, legacy Cycle and legacy scene knob");
     }
 
     void renderLoop() {

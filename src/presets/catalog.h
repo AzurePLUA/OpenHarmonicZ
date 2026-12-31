@@ -4,10 +4,19 @@
 
 namespace oh {
 
-enum SceneId { CathedralBloom, SolarFanfare, GlassOrchard, EventHorizon, SlowAurora, scenes };
+enum SceneId {
+    CathedralBloom,
+    SolarFanfare,
+    GlassOrchard,
+    EventHorizon,
+    DeepNote,
+    SlowAurora,
+    scenes
+};
 
-constexpr const wchar_t* titles[] = {L"Cathedral Bloom", L"Solar Fanfare", L"Glass Orchard",
-                                     L"Event Horizon", L"Slow Aurora"};
+constexpr const wchar_t* titles[] = {
+    L"Cathedral Bloom", L"Solar Fanfare", L"Glass Orchard", L"Event Horizon", L"Deep Note",
+    L"Slow Aurora"};
 
 inline bool isOriginalSound(int sound) {
     return sound % 5 == 0;

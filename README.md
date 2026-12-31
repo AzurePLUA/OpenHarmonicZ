@@ -4,7 +4,7 @@ Hold one key. You start with twelve voices on the same note. Over the next eight
 
 The lines on screen are the pitches the synth plays. Drag a dot and you change where that voice goes. Play a different key and the whole thing moves with you.
 
-OpenHarmonic is a VST3 instrument for Windows x64. It comes with five scenes and 26 sounds.
+OpenHarmonic is a VST3 instrument for Windows x64. It comes with six scenes and 26 sounds.
 
 ## Try this first
 

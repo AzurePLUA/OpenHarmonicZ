@@ -99,6 +99,8 @@ static Result load(void* port, Stream* stream) {
             return no;
         }
     }
+    // Older projects stored the scene knob on the five-scene grid.
+    state.values[Patch] = migratePatch(state.values[Patch]);
     for (int i = 0; i < Count; i++) {
         self(port)->set(i, state.values[i]);
     }
